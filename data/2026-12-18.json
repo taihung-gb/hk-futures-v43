@@ -1,8 +1,14 @@
 {
-  "schemaVersion": "V4.6",
+  "schemaVersion": "V4.7",
+  "eventDay": {
+    "isEventDay": true,
+    "eventType": "index_rebalance",
+    "eventLabel": "指數換馬日（富時／標普季度調整＋四巫日）",
+    "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，資金分與量能自動降級處理。"
+  },
   "mode": "github_auto",
   "tradeDate": "2026-12-18",
-  "collectedAt": "2026-12-21 04:56 HKT",
+  "collectedAt": "2026-12-21 05:05 HKT",
   "cbbcDataDate": "2026-12-18",
   "cbbcUpdatedAt": "2026-12-20 23:03 HKT",
   "completeness": {
