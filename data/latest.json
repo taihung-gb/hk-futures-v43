@@ -1,20 +1,20 @@
 {
-  "schemaVersion": "V4.3.3",
+  "schemaVersion": "V4.4",
   "mode": "github_auto",
   "tradeDate": "2026-12-18",
-  "collectedAt": "2026-12-21 04:21 HKT",
+  "collectedAt": "2026-12-21 04:35 HKT",
   "cbbcDataDate": "2026-12-18",
-  "cbbcUpdatedAt": "2026-12-21 04:21 HKT",
+  "cbbcUpdatedAt": "2026-12-21 04:35 HKT",
   "completeness": {
-    "verified": 42,
+    "verified": 77,
     "total": 88,
     "breakdown": {
       "spot_ohlcv": 16,
       "indicators": 12,
-      "futures_oi": 8,
+      "futures_oi": 31,
       "cbbc": 6,
-      "breadth": 0,
-      "southbound": 0
+      "breadth": 6,
+      "southbound": 6
     }
   },
   "spot": {
@@ -27,20 +27,40 @@
   },
   "futures": {
     "dayClose": 22047.0,
-    "settlement": null,
-    "nightClose": null,
-    "oi": null,
-    "oiChg": null,
-    "volume": null,
+    "settlement": 22047.0,
+    "nightClose": 22055.0,
+    "oi": 140322,
+    "oiChg": 5265,
+    "noi": null,
+    "volume": 98359,
     "vol20Avg": null,
-    "nextMonthOiRatio": null,
-    "source": "etnet 期指行情"
+    "nextMonthOiRatio": 9.5,
+    "frontMonth": "DEC-26",
+    "hkexReportDate": "2026-12-18",
+    "source": "etnet期指(日市) + etnet期指(夜市) + HKEX官方日報(2026-12-18)"
   },
   "indicators": {
     "ema20": 22444.29,
     "macdHist": -3.17,
     "rsi14": 37.02,
     "atr14": 348.72
+  },
+  "breadth": {
+    "up": 912,
+    "down": 935,
+    "unchanged": 366,
+    "noTrade": 580,
+    "upRatioPct": 49.4,
+    "updatedAt": "18/12/2026 16:40",
+    "source": "etnet 行業升跌一覽 (31行業加總)"
+  },
+  "southbound": {
+    "date": "2026-12-17",
+    "shNetBil": 32.45,
+    "szNetBil": -10.09,
+    "totalNetBil": 22.36,
+    "currency": "人民幣億元",
+    "source": "etnet 港股通額度(滬+深買入減賣出，數據日 2026-12-17)"
   },
   "ohlcv": [
     {
@@ -365,7 +385,7 @@
     }
   ],
   "cbbc": {
-    "source": "etnet 恒指牛熊證表（萬股聚合，僅佔比可參考，不可與中銀期指張數直接對比）",
+    "source": "etnet 恒指牛熊證表（萬股聚合，僅佔比有效，不可與期指張數直接比）",
     "unitType": "ten_thousand_shares_est",
     "unitLabel": "萬股(聚合)",
     "hasDailyChg": false,
@@ -570,43 +590,19 @@
   },
   "unverified": [
     {
-      "item": "當月期指結算價 / 夜期收市價",
+      "item": "期指 20 日均量（需累積至少 5 個交易日快照）",
       "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 衍生產品日報 (https://www.hkex.com.hk/Market-Data/Statistics/Derivatives-Market/Daily-Market-Reports?sc_lang=zh-HK)"
+        "本地 data/ 歷史快照"
       ],
-      "reason": "未能核實"
+      "reason": "系統剛啟動，待累積歷史數據"
     },
     {
-      "item": "當月期指未平倉量 (OI)、成交量及轉倉比例",
+      "item": "牛熊證等值期指張數口徑及當日增減",
       "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 衍生產品日報 (https://www.hkex.com.hk/Market-Data/Statistics/Derivatives-Market/Daily-Market-Reports?sc_lang=zh-HK)"
-      ],
-      "reason": "需 HKEX 盤後日報，未能核實"
-    },
-    {
-      "item": "牛熊證等值期指張數口徑及當日街貨增減",
-      "tried": [
+        "UBS 瑞銀街貨分佈 (https://warrants.ubs.com/tc/cbbc/index-cbbc-outstanding)",
         "etnet 恒指牛熊證表 (https://www.etnet.com.hk/www/tc/warrants/search_cbbc_hsi.php)"
       ],
-      "reason": "etnet 僅提供萬股聚合（非等值期指張數），且無當日增減；僅區間佔比%具參考性"
-    },
-    {
-      "item": "港股市寬（升跌家數）",
-      "tried": [
-        "etnet",
-        "AASTOCKS"
-      ],
-      "reason": "未接入市寬接口，未能核實"
-    },
-    {
-      "item": "南向資金（港股通淨流入）",
-      "tried": [
-        "UBS",
-        "HKEX"
-      ],
-      "reason": "未接入南向資金接口，未能核實"
+      "reason": "UBS 受限已降級為 etnet 萬股聚合，僅佔比%有效"
     }
   ]
 }
