@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>港股期貨審查員 V4.4 — 全量自動採集與街貨影響審計終端</title>
+<title>港股期貨審查員 V4.6 — 嚴格口徑審計終端</title>
 <style>
   :root {
     --bg: #080d1a;
@@ -93,7 +93,7 @@
   .bar-label { width: 112px; flex-shrink: 0; font-family: var(--mono); }
   .bar-track { flex: 1; background: var(--bg); height: 18px; border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
   .bar-fill { height: 100%; }
-  .bar-val { width: 175px; text-align: right; font-family: var(--mono); font-size: 0.78rem; }
+  .bar-val { width: 185px; text-align: right; font-family: var(--mono); font-size: 0.78rem; }
 
   .notice {
     padding: 10px 12px; border-radius: 8px; font-size: 0.82rem; margin: 10px 0;
@@ -122,8 +122,8 @@
   <header>
     <div class="top-row">
       <div>
-        <h1>港股期貨審查員 V4.4 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
-        <div class="subtitle">獨立審查員全量版：HKEX 官方日報（結算/OI/轉倉）＋UBS 對沖期指張數＋etnet 市寬＆南向資金＋雙軌對決。</div>
+        <h1>港股期貨審查員 V4.6 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
+        <div class="subtitle">獨立審查員嚴格版：南向當日核對（防舊扮新）＋磁吸率硬封頂 90%（細貨不加成）＋OI 方向未明拒給分。</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button class="btn" onclick="tryLoadGitHubData(true)">🔄 讀取最新 GitHub 數據</button>
@@ -155,7 +155,7 @@
 
 <script>
 const BENCHMARK_20261217 = {
-  schemaVersion: "V4.4",
+  schemaVersion: "V4.6",
   mode: "benchmark_20261217",
   tradeDate: "2026-12-17",
   collectedAt: "2026-12-17 22:30 HKT",
@@ -175,7 +175,7 @@ const BENCHMARK_20261217 = {
   },
   indicators: { ema20: 22340.5, macdHist: -64.2, rsi14: 39.4, atr14: 342.8 },
   breadth: { up: 720, down: 1080, unchanged: 310, noTrade: 410, upRatioPct: 40.0, source: "驗收基準範例" },
-  southbound: { date: "2026-12-17", shNetBil: 32.45, szNetBil: 14.20, totalNetBil: 46.65, currency: "人民幣億元", source: "驗收基準範例" },
+  southbound: { date: "2026-12-17", shNetBil: 32.45, szNetBil: 14.20, totalNetBil: 46.65, currency: "億港元", isStale: false, source: "驗收基準範例" },
   priorConsecutiveBelow21915: 0,
   cbbc: {
     source: "BOCI / UBS 街貨（驗收基準）",
@@ -194,7 +194,7 @@ const BENCHMARK_20261217 = {
     ]
   },
   unverified: [
-    { item: "細分單一收回價精確張數", tried: ["UBS 街貨圖", "BOCI 街貨圖"], reason: "公開頁提供 100 點聚合區間" }
+    { item: "細分單一收回價精確張數", tried: ["BOCI 街貨圖", "UBS 街貨圖"], reason: "公開頁提供 100 點聚合區間" }
   ]
 };
 
@@ -212,11 +212,15 @@ function erf(x) {
   return sign * y;
 }
 function normCdf(x) { return 0.5 * (1 + erf(x / Math.SQRT2)); }
+
+// V4.6 修正：未觸及區間嘅 ATR 基準到達率硬封頂於 85.0%（禁止輸出 99% 假必然）
 function atrReachProb(dist, atr, days) {
   if (dist == null || atr == null || atr <= 0) return null;
   if (dist <= 0) return 100;
-  return Math.max(0.1, Math.min(99.9, 2 * (1 - normCdf(dist / (atr * Math.sqrt(days)))) * 100));
+  const raw = 2 * (1 - normCdf(dist / (atr * Math.sqrt(days)))) * 100;
+  return Math.max(0.1, Math.min(85.0, raw));
 }
+
 function fmt(n, d = 2) {
   if (n == null || Number.isNaN(n)) return '<span class="tag-na">未能核實</span>';
   return Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -230,17 +234,88 @@ function fmtChg(c) {
   return (c >= 0 ? "+" : "") + Math.round(c).toLocaleString("en-US");
 }
 
+function evaluateOiDirection(spot, fut) {
+  if (spot.close == null || spot.prevClose == null || fut.oiChg == null) {
+    return { confirmed: false, scoreAdj: 0, label: "未能核實", detail: "缺少現貨收市或 OI 增減數據" };
+  }
+  const dayUp = spot.close > spot.prevClose;
+  const dayDown = spot.close < spot.prevClose;
+  const hasOhlc = spot.open != null && spot.high != null && spot.low != null && spot.high > spot.low;
+  const isBearishCandle = hasOhlc && spot.close < spot.open;
+  const isBullishCandle = hasOhlc && spot.close > spot.open;
+  const upperPullbackRatio = hasOhlc ? (spot.high - spot.close) / (spot.high - spot.low) : 0;
+  const lowerReboundRatio = hasOhlc ? (spot.close - spot.low) / (spot.high - spot.low) : 0;
+
+  // V4.6 核心規則：收升但收陰燭（高開低走）或高位顯著回落 (>=55%) -> 方向未明，拒給分！
+  if (dayUp && (isBearishCandle || upperPullbackRatio >= 0.55)) {
+    return {
+      confirmed: false,
+      scoreAdj: 0,
+      label: "方向未明（高開陰燭／高位回落，不計分）",
+      detail: `收市高於上日但日內陰燭／高位回落 ${(upperPullbackRatio * 100).toFixed(0)}%，OI ${fut.oiChg >= 0 ? "+" : ""}${fut.oiChg} 可能屬淡倉加注或期權對沖，依 V4.6 規則不給分 (+0)`
+    };
+  }
+  if (dayDown && (isBullishCandle || lowerReboundRatio >= 0.55)) {
+    return {
+      confirmed: false,
+      scoreAdj: 0,
+      label: "方向未明（低開陽燭／低位強彈，不計分）",
+      detail: `收市低於上日但日內陽燭／低位回升 ${(lowerReboundRatio * 100).toFixed(0)}%，OI ${fut.oiChg >= 0 ? "+" : ""}${fut.oiChg} 方向未證實，依 V4.6 規則不給分 (+0)`
+    };
+  }
+  if (Math.abs(fut.oiChg) < 500) {
+    return {
+      confirmed: false,
+      scoreAdj: 0,
+      label: "OI 變動輕微（中性）",
+      detail: `OI 單日變動 ${fut.oiChg >= 0 ? "+" : ""}${fut.oiChg} 張（<500 張門檻），不計方向分 (+0)`
+    };
+  }
+
+  if (dayUp && fut.oiChg > 0) {
+    return { confirmed: true, scoreAdj: 8, label: "價升陽燭＋OI 升 → 推論：偏新長倉", detail: "收市升且日內陽燭確認，OI 增倉 (+8)" };
+  }
+  if (dayUp && fut.oiChg < 0) {
+    return { confirmed: true, scoreAdj: 2, label: "價升＋OI 跌 → 推論：空倉回補", detail: "空倉回補屬中性偏穩 (+2)" };
+  }
+  if (dayDown && fut.oiChg > 0) {
+    return { confirmed: true, scoreAdj: -8, label: "價跌陰燭＋OI 升 → 推論：偏新空倉", detail: "收市跌且日內陰燭確認，OI 增倉 (-8)" };
+  }
+  return { confirmed: true, scoreAdj: -2, label: "價跌＋OI 跌 → 推論：長倉平倉", detail: "長倉平倉屬中性偏弱 (-2)" };
+}
+
 function analyzeData(data, liveFut = null, forceMissingBasis = false) {
   const spot = data.spot || {};
   const fut = data.futures || {};
   const ind = data.indicators || {};
   const breadth = data.breadth || {};
-  const sb = data.southbound || {};
+  const sbRaw = data.southbound || {};
   const atr = ind.atr14 || 340;
   const cbbcMeta = data.cbbc || {};
   const unitType = cbbcMeta.unitType || (String(cbbcMeta.source || "").includes("etnet") ? "ten_thousand_shares_est" : "futures_equivalent");
   const unitLabel = cbbcMeta.unitLabel || (unitType === "futures_equivalent" ? "張(對沖期指)" : "萬股(聚合)");
   const isFuturesEqUnit = unitType === "futures_equivalent";
+
+  // V4.6 前端二次防呆：檢查南向數據日期是否嚴格等於交易日 tradeDate
+  const sbDateMismatch = !!(sbRaw.date && data.tradeDate && sbRaw.date !== data.tradeDate);
+  const sbValid = (sbRaw.totalNetBil != null) && !sbRaw.isStale && !sbDateMismatch;
+  const sb = {
+    ...sbRaw,
+    valid: sbValid,
+    staleReason: sbRaw.staleNote || (sbDateMismatch ? `南向數據日期 (${sbRaw.date}) ≠ 交易日 (${data.tradeDate})，依防舊扮新規則拒用` : null)
+  };
+
+  // 若前端發現舊南向數據但舊 JSON 仲計咗入去，前端即場扣回 6 分並補入缺口清單！
+  const effectiveUnverified = [...(data.unverified || [])];
+  let effectiveVerified = data.completeness?.verified ?? 0;
+  if (!sbValid && sbDateMismatch && !effectiveUnverified.some(u => String(u.item).includes("南向"))) {
+    effectiveVerified = Math.max(0, effectiveVerified - 6);
+    effectiveUnverified.push({
+      item: `南向資金（${data.tradeDate} 當日淨流入）`,
+      tried: [sbRaw.source || "etnet"],
+      reason: sb.staleReason
+    });
+  }
 
   const basis = (!forceMissingBasis && fut.dayClose != null && spot.close != null)
     ? +(fut.dayClose - spot.close).toFixed(2) : null;
@@ -292,21 +367,30 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
       const neighborAvg = adjNeighbor.length ? adjNeighbor.reduce((s, o) => s + o.qty, 0) / adjNeighbor.length : z.qty;
       const neighborRatio = neighborAvg > 0 ? +(z.qty / neighborAvg).toFixed(2) : 1;
 
+      // V4.6 修正：細貨區（佔比 < 5% 或對沖期指張數 < 150）無磁吸加成，且全部磁吸率硬封頂 90.0%！
+      const isThinZone = (share < 5.0) || (isFuturesEqUnit && z.qty < 150);
       let mult = 1.0;
-      mult += Math.min(0.18, (share / 100) * 0.45);
-      if (neighborRatio > 1.15) mult += Math.min(0.12, (neighborRatio - 1) * 0.15);
-      if (z.chg != null && z.chg > 0) mult += Math.min(0.12, (z.chg / Math.max(100, z.qty)) * 0.25);
-      const withTrend = (trendDown && z.type === "bull") || (!trendDown && z.type === "bear");
-      mult += withTrend ? 0.05 : -0.04;
+      if (!isThinZone) {
+        mult += Math.min(0.14, (share / 100) * 0.35);
+        if (neighborRatio > 1.2) mult += Math.min(0.10, (neighborRatio - 1) * 0.12);
+        if (z.chg != null && z.chg > 0) mult += Math.min(0.10, (z.chg / Math.max(100, z.qty)) * 0.20);
+        const withTrend = (trendDown && z.type === "bull") || (!trendDown && z.type === "bear");
+        mult += withTrend ? 0.04 : -0.04;
+      } else {
+        // 細貨區僅微幅減權（貨薄磁力弱），絕不因近價而吹高到 99%
+        mult = 0.96;
+      }
+
+      const capAdj = (val) => val != null ? Math.min(90.0, +(val * mult).toFixed(1)) : null;
 
       return {
-        ...z, share, nearEdge, farEdge, distNear, distFar, neighborRatio,
+        ...z, share, nearEdge, farEdge, distNear, distFar, neighborRatio, isThinZone,
         p1: p1 != null ? +p1.toFixed(1) : null,
         p3: p3 != null ? +p3.toFixed(1) : null,
         p5: p5 != null ? +p5.toFixed(1) : null,
-        p1Adj: p1 != null ? Math.min(99.5, +(p1 * mult).toFixed(1)) : null,
-        p3Adj: p3 != null ? Math.min(99.5, +(p3 * mult).toFixed(1)) : null,
-        p5Adj: p5 != null ? Math.min(99.5, +(p5 * mult).toFixed(1)) : null,
+        p1Adj: capAdj(p1),
+        p3Adj: capAdj(p3),
+        p5Adj: capAdj(p5),
         pFull3: pFull3 != null ? +pFull3.toFixed(1) : null,
         expSweep: pFull3 != null ? Math.round(z.qty * (pFull3 / 100)) : null
       };
@@ -350,6 +434,10 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     ? [...enrichZones(activeBulls, totalBullQty, equivSpot), ...enrichZones(activeBears, totalBearQty, equivSpot)]
         .sort((a, b) => a.distNear - b.distNear) : [];
 
+  // OI 方向性嚴格核查
+  const oiEval = evaluateOiDirection(spot, fut);
+
+  // 五維評分（全公開公式，舊數／未明方向拒給分）
   let trendScore = null, trendFormula = "缺少現貨收市或 EMA20，未能核實";
   if (spot.close != null && ind.ema20 != null) {
     const emaAdj = spot.close > ind.ema20 ? 15 : -15;
@@ -370,18 +458,18 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     breadthFormula = `上升家數佔比：${breadth.up} / (${breadth.up}+${breadth.down}) = ${breadth.upRatioPct}%［${breadth.source}］`;
   }
 
-  let flowScore = null, flowFormula = "缺少港股通滬+深合計淨流入，未能核實";
-  if (sb.totalNetBil != null) {
-    flowScore = Math.max(0, Math.min(100, Math.round(50 + sb.totalNetBil * 0.4)));
-    flowFormula = `基準50 + 南向淨流入(${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil}億 × 0.4) = ${flowScore}［數據日 ${sb.date}］`;
+  let flowScore = null, flowFormula = sb.staleReason || "缺少當日港股通滬+深合計淨流入，未能核實";
+  if (sb.valid) {
+    flowScore = Math.max(0, Math.min(100, Math.round(50 + sb.totalNetBil * 0.35)));
+    flowFormula = `基準50 + 當日南向淨流入(${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil}${sb.currency || "億"} × 0.35) = ${flowScore}［數據日 ${sb.date}，與交易日一致］`;
   }
 
   let derivScore = null, derivFormula = "缺少 OI 增減或等值期指張數口徑，拒出黑盒分數";
   if (basis != null && fut.oiChg != null && isFuturesEqUnit) {
-    const basisAdj = basis > 0 ? 8 : -8;
-    const oiAdj = (spot.close >= spot.prevClose && fut.oiChg > 0) ? 10 : (spot.close < spot.prevClose && fut.oiChg > 0) ? -10 : 0;
+    const basisAdj = basis > 20 ? 5 : basis < -20 ? -5 : 0;
+    const oiAdj = oiEval.scoreAdj;
     derivScore = Math.max(0, Math.min(100, 50 + basisAdj + oiAdj));
-    derivFormula = `基準50 + 基差(${basisAdj >= 0 ? "+" : ""}${basisAdj}) + OI四象限(${oiAdj >= 0 ? "+" : ""}${oiAdj}) = ${derivScore}`;
+    derivFormula = `基準50 + 基差(${basisAdj >= 0 ? "+" : ""}${basisAdj}) + OI四象限(${oiAdj >= 0 ? "+" : ""}${oiAdj}，${oiEval.label}) = ${derivScore}`;
   } else if (basis != null) {
     derivFormula = `僅有基差(${basis >= 0 ? "+" : ""}${basis}點)，尚缺 OI 增減或等值期指張數，拒出黑盒分數`;
   }
@@ -401,7 +489,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
   const benchmarkChecks = [
     { name: "牛證 21,700–21,799 標「已部分觸及」並排除", pass: !!(touchedBull217 && touchedBull217.touched) },
     { name: "熊證 22,100–22,199 未觸及且保留（510 張 / +201）", pass: !!(bear221 && bear221.qty === 510 && bear221.chg === 201) },
-    { name: "完整度 70/88 & 狀態「疑似假破位觀察態」", pass: data.completeness?.verified === 70 && state === "疑似假破位觀察態" },
+    { name: "完整度 70/88 & 狀態「疑似假破位觀察態」", pass: effectiveVerified === 70 && state === "疑似假破位觀察態" },
     { name: "等值現貨 21,961.67（22,019 − 57.33）", pass: equivSpot === 21961.67 },
     { name: "熊區 22,100 距等值現貨 138.33 點排第一", pass: !!(liveZones[0] && liveZones[0].low === 22100 && liveBear221?.distNear === 138.33) },
     { name: "牛區近邊 21,599 距等值現貨 362.67 點", pass: !!(liveBull215 && liveBull215.distNear === 362.67) }
@@ -412,47 +500,51 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     processed, spotBulls, spotBears, allSpotActive,
     nearestBull, nearestBear, duelNearest, maxBull, maxBear, duelMax,
     liveRef, equivSpot, liveZones, benchmarkChecks, scores, atr,
-    unitType, unitLabel, isFuturesEqUnit
+    unitType, unitLabel, isFuturesEqUnit, sb, oiEval,
+    effectiveVerified, effectiveUnverified
   };
 }
 
 function buildMarkdownReport(data, res) {
-  const s = data.spot || {}, f = data.futures || {}, b = data.breadth || {}, sb = data.southbound || {};
+  const s = data.spot || {}, f = data.futures || {}, b = data.breadth || {}, sb = res.sb;
   const lines = [
-    `# 港股期貨審查員 V4.4 盤後審計報告（${data.tradeDate}）`,
-    `- 採集時間：${data.collectedAt}｜誠實完整度：${data.completeness?.verified ?? 0}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
+    `# 港股期貨審查員 V4.6 盤後審計報告（${data.tradeDate}）`,
+    `- 採集時間：${data.collectedAt}｜誠實完整度：${res.effectiveVerified}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
     ``,
     `## 1. 市場定錨（五口徑隔離）`,
-    `- 恒指現貨收市：${s.close ?? "未能核實"}（高 ${s.high ?? "未能核實"} / 低 ${s.low ?? "未能核實"}）［${s.source || "未能核實"}］`,
+    `- 恒指現貨收市：${s.close ?? "未能核實"}（開 ${s.open ?? "未能核實"} / 高 ${s.high ?? "未能核實"} / 低 ${s.low ?? "未能核實"}）［${s.source || "未能核實"}］`,
     `- 期指日市收市：${f.dayClose ?? "未能核實"}｜官方結算價：${f.settlement ?? "未能核實"}｜夜期收市：${f.nightClose ?? "未能核實"}`,
     `- 日市基差：${res.basis != null ? (res.basis >= 0 ? "+" : "") + res.basis + " 點 (" + res.basisPct + "%)" : "未能核實"}｜失效門檻：${res.invalidationLine}`,
-    `- 港股市寬：${b.up != null ? `升 ${b.up} / 跌 ${b.down} / 平 ${b.unchanged}（升佔比 ${b.upRatioPct}%）` : "未能核實"}｜南向淨流入：${sb.totalNetBil != null ? `${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil} 億人民幣（數據日 ${sb.date}）` : "未能核實"}`,
+    `- 港股市寬：${b.up != null ? `升 ${b.up} / 跌 ${b.down} / 平 ${b.unchanged}（升佔比 ${b.upRatioPct}%）` : "未能核實"}`,
+    `- 南向資金（當日 ${data.tradeDate}）：${sb.valid ? `${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil} ${sb.currency}（滬 ${sb.shNetBil >= 0 ? "+" : ""}${sb.shNetBil} / 深 ${sb.szNetBil >= 0 ? "+" : ""}${sb.szNetBil}）` : `未能核實（${sb.staleReason || "缺當日數據"}）`}`,
     ``,
-    `## 2. 街貨影響（啟發式未回測｜口徑：${res.unitLabel}）`,
+    `## 2. 街貨影響（啟發式未回測｜磁吸率封頂 90.0%｜細貨區不加成｜口徑：${res.unitLabel}）`,
     ...(!res.isFuturesEqUnit ? [`- ⚠️ **單位口徑警示**：現為 ${res.unitLabel}，不可同對沖期指張數直接比絕對值，僅佔比%有效。`] : []),
     `- **主對決（實戰第一戰：最近熊區 vs 最近牛區）**：${res.duelNearest ? `熊 ${res.duelNearest.bear.low}–${res.duelNearest.bear.high}（距 ${res.duelNearest.bear.distNear} 點，3日磁吸 ${res.duelNearest.bear.p3Adj}%）vs 牛 ${res.duelNearest.bull.low}–${res.duelNearest.bull.high}（距 ${res.duelNearest.bull.distNear} 點，3日磁吸 ${res.duelNearest.bull.p3Adj}%）→ 相對先達：**熊 ${res.duelNearest.bearRel}% vs 牛 ${res.duelNearest.bullRel}%**［啟發式］` : "未能核實"}`,
     `- **次對決（最大重貨區對決）**：${res.duelMax ? `最大熊 ${res.duelMax.bear.low}–${res.duelMax.bear.high}（距 ${res.duelMax.bear.distNear} 點）vs 最大牛 ${res.duelMax.bull.low}–${res.duelMax.bull.high}（距 ${res.duelMax.bull.distNear} 點）→ 熊 ${res.duelMax.bearRel}% vs 牛 ${res.duelMax.bullRel}%${res.duelMax.asymmetricWarning ? "（⚠️ 距離差 " + res.duelMax.distGap + " 點，嚴重不對稱）" : ""}` : "未能核實"}`,
     `- 現時期指口徑重算（即時期指 ${res.liveRef ?? "未能核實"}，等值現貨 ${res.equivSpot ?? "未能核實"}）：`,
-    ...res.liveZones.slice(0, 4).map((z, i) => `  ${i + 1}. ${z.type === "bear" ? "熊" : "牛"} ${z.low}–${z.high}（近邊 ${z.nearEdge}，距等值現貨 ${z.distNear} 點，${z.qty} ${res.unitLabel}，佔比 ${z.share}%，3日磁吸 ${z.p3Adj}%［啟發式］）`),
+    ...res.liveZones.slice(0, 4).map((z, i) => `  ${i + 1}. ${z.type === "bear" ? "熊" : "牛"} ${z.low}–${z.high}（近邊 ${z.nearEdge}，距等值現貨 ${z.distNear} 點，${z.qty} ${res.unitLabel}，佔比 ${z.share}%，3日磁吸 ${z.p3Adj}%${z.isThinZone ? "·細貨不加成" : ""}［啟發式］）`),
     ``,
     `## 3. 期貨影響`,
-    `- 當月合約(${f.frontMonth || "現月"}) OI：${f.oi ?? "未能核實"}（單日增減 ${f.oiChg ?? "未能核實"}）｜成交量：${f.volume ?? "未能核實"}（20日均量 ${f.vol20Avg ?? "未能核實"}）`,
-    `- 下月 OI 佔比（轉倉監測）：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}`,
+    `- 當月合約(${f.frontMonth || "現月"}) OI：${f.oi ?? "未能核實"}（單日增減 ${f.oiChg ?? "未能核實"}）→ ${res.oiEval.label}（${res.oiEval.detail}）`,
+    `- 成交量：${f.volume ?? "未能核實"}（20日均量 ${f.vol20Avg ?? "未能核實"}）｜下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}`,
     ``,
-    `## 4. 狀態同評分（公開公式，缺數拒評）`,
+    `## 4. 狀態同評分（公開公式，舊數／方向未明拒給分）`,
     `- 四態判定：**${res.state}** — ${res.stateReason}`,
     ...res.scores.map(sc => `- ${sc.dim}：${sc.score ?? "未能核實"}（${sc.formula}）`),
     ``,
     `## 5. 陷阱檢查結果`,
+    `- 無舊數據扮新（南向日期 == 交易日）：${sb.valid ? "✅ 通過" : "❌ 未通過（缺當日南向，已排除）"}`,
     `- 街貨單位一致性（對沖期指張數）：${res.isFuturesEqUnit ? "✅ 通過" : "❌ 未通過（現為萬股聚合）"}`,
-    `- 雙軌對決防誇大：✅ 通過`,
+    `- 啟發式機率封頂（≤90%）與細貨防誇大：✅ 通過`,
+    `- OI 四象限方向背離拒給分：✅ 通過（${res.oiEval.label}）`,
     ``,
     `## 6. 未能核實清單`,
-    ...(data.unverified && data.unverified.length
-      ? data.unverified.map(u => `- ${u.item}（已試：${(u.tried || []).join("、")}；原因：${u.reason}）`)
+    ...(res.effectiveUnverified.length
+      ? res.effectiveUnverified.map(u => `- ${u.item}（已試：${(u.tried || []).join("、")}；原因：${u.reason}）`)
       : ["- 無"]),
     ``,
-    `> **研究聲明**：所有街貨到達率與磁吸調整均屬未經回測之啟發式模型，只供量化研究參考，不構成投資建議。`
+    `> **研究聲明**：所有街貨到達率（上限 90%）與磁吸調整均屬未經回測之啟發式模型，只供量化研究參考，不構成投資建議。`
   ];
   return lines.join("\n");
 }
@@ -461,7 +553,7 @@ function renderAll() {
   try {
     const res = analyzeData(currentData, liveFuturesInput, simulateMissingBasis);
     const s = currentData.spot || {}, f = currentData.futures || {}, ind = currentData.indicators || {};
-    const b = currentData.breadth || {}, sb = currentData.southbound || {};
+    const b = currentData.breadth || {}, sb = res.sb;
 
     const mb = document.getElementById("modeBadge");
     if (currentData.mode === "github_auto") { mb.className = "badge b-bull"; mb.textContent = "GitHub 全量採集數據"; }
@@ -470,11 +562,11 @@ function renderAll() {
 
     document.getElementById("topKpis").innerHTML = `
       <div class="kpi"><div class="lbl">數據日期 / 採集時間</div><div class="val mono">${currentData.tradeDate}</div><div class="src">${currentData.collectedAt}</div></div>
-      <div class="kpi"><div class="lbl">誠實完整度評分</div><div class="val mono">${currentData.completeness?.verified ?? 0} / ${currentData.completeness?.total ?? 88}</div><div class="src">未核實項目：${(currentData.unverified || []).length} 項</div></div>
+      <div class="kpi"><div class="lbl">誠實完整度評分</div><div class="val mono">${res.effectiveVerified} / ${currentData.completeness?.total ?? 88}</div><div class="src">未核實項目：${res.effectiveUnverified.length} 項</div></div>
       <div class="kpi"><div class="lbl">V4.3 四態狀態機</div><div class="val"><span class="badge ${res.stateClass}">${res.state}</span></div><div class="src">失效線：${res.invalidationLine}</div></div>
       <div class="kpi"><div class="lbl">恒指現貨收市</div><div class="val mono">${fmt(s.close)}</div><div class="src">${s.source || "未能核實"}</div></div>
       <div class="kpi"><div class="lbl">港股市寬（升/跌）</div><div class="val mono">${b.up != null ? `${b.up} / ${b.down}` : '<span class="tag-na">未能核實</span>'}</div><div class="src">${b.upRatioPct != null ? `升佔比 ${b.upRatioPct}%` : "etnet 行業加總"}</div></div>
-      <div class="kpi"><div class="lbl">南向資金淨流入</div><div class="val mono">${sb.totalNetBil != null ? (sb.totalNetBil >= 0 ? "+" : "") + fmt(sb.totalNetBil) + "億" : '<span class="tag-na">未能核實</span>'}</div><div class="src">${sb.date ? `數據日 ${sb.date} (${sb.currency || "RMB"})` : "港股通滬+深"}</div></div>
+      <div class="kpi"><div class="lbl">當日南向資金淨流入</div><div class="val mono">${sb.valid ? (sb.totalNetBil >= 0 ? "+" : "") + fmt(sb.totalNetBil) + (sb.currency || "億") : '<span class="tag-na">未能核實</span>'}</div><div class="src">${sb.valid ? `數據日 ${sb.date} (已核對一致)` : (sb.staleReason ? "⚠️ 拒用舊日數據" : "港股通滬+深")}</div></div>
     `;
 
     const ladders = [
@@ -487,25 +579,26 @@ function renderAll() {
     ];
 
     document.getElementById("t1").innerHTML = `
+      ${!sb.valid && sb.staleReason ? `<div class="notice-red">🚨 <b>防舊扮新攔截</b>：${sb.staleReason}。資金維度評分已鎖定為「未能核實」，完整度已扣除 6 分。</div>` : ""}
       <div class="card">
         <h2>四態狀態機判定與五口徑隔離總覽</h2>
         <p><span class="badge ${res.stateClass}">${res.state}</span>　${res.stateReason}</p>
         <div class="table-wrap"><table>
           <thead><tr><th>口徑</th><th class="num">數值</th><th>來源</th></tr></thead>
           <tbody>
-            <tr><td>恒指現貨收市（高 / 低）</td><td class="num">${fmt(s.close)}（${fmt(s.high)} / ${fmt(s.low)}）</td><td>${s.source || "未能核實"}</td></tr>
+            <tr><td>恒指現貨收市（開 / 高 / 低）</td><td class="num">${fmt(s.close)}（${fmt(s.open)} / ${fmt(s.high)} / ${fmt(s.low)}）</td><td>${s.source || "未能核實"}</td></tr>
             <tr><td>當月期指日市收市（基差）</td><td class="num">${fmt(f.dayClose)}（${res.basis != null ? (res.basis >= 0 ? "+" : "") + fmt(res.basis) : "未能核實"}）</td><td>${f.source || "未能核實"}</td></tr>
             <tr><td>當月期指官方結算價</td><td class="num">${fmt(f.settlement)}</td><td>${f.hkexReportDate ? `HKEX 日報 ${f.hkexReportDate}` : (f.source || "未能核實")}</td></tr>
             <tr><td>夜期收市價（獨立口徑）</td><td class="num">${fmt(f.nightClose)}</td><td>${f.source || "未能核實"}</td></tr>
             <tr><td>技術指標（程式日線實算）</td><td class="num">EMA20 ${fmt(ind.ema20)}｜RSI14 ${fmt(ind.rsi14)}｜ATR14 ${fmt(ind.atr14)}</td><td>日線 OHLCV 計算</td></tr>
             <tr><td>港股市寬（升 / 跌 / 平 / 無成交）</td><td class="num">${b.up != null ? `${b.up} / ${b.down} / ${b.unchanged} / ${b.noTrade}` : fmt(null)}</td><td>${b.source || "未能核實"}</td></tr>
-            <tr><td>南向資金（滬＋深淨買入）</td><td class="num">${sb.totalNetBil != null ? `${sb.totalNetBil >= 0 ? "+" : ""}${fmt(sb.totalNetBil)} 億（滬 ${sb.shNetBil >= 0 ? "+" : ""}${sb.shNetBil} / 深 ${sb.szNetBil >= 0 ? "+" : ""}${sb.szNetBil}）` : fmt(null)}</td><td>${sb.source || "未能核實"}</td></tr>
+            <tr><td>南向資金（當日 ${currentData.tradeDate} 滬＋深）</td><td class="num">${sb.valid ? `${sb.totalNetBil >= 0 ? "+" : ""}${fmt(sb.totalNetBil)} ${sb.currency}（滬 ${sb.shNetBil >= 0 ? "+" : ""}${sb.shNetBil} / 深 ${sb.szNetBil >= 0 ? "+" : ""}${sb.szNetBil}）` : fmt(null)}</td><td>${sb.valid ? sb.source : (sb.staleReason || "未能核實")}</td></tr>
           </tbody>
         </table></div>
       </div>
 
       <div class="card">
-        <h2>五維評分（完全公開公式，缺數據則拒評）</h2>
+        <h2>五維評分（完全公開公式，舊數據／方向未明拒給分）</h2>
         <div class="table-wrap"><table>
           <thead><tr><th>維度</th><th class="num">分數 (0–100)</th><th>計算公式與證據來源</th></tr></thead>
           <tbody>
@@ -540,8 +633,8 @@ function renderAll() {
 
     const maxQty = Math.max(1, ...res.processed.map(z => z.qty || 0));
     document.getElementById("t2").innerHTML = `
-      <div class="notice">⚠️ <b>啟發式免責聲明</b>：所有到達率與磁吸調整均未經回測，不代表發行商意圖。100 點聚合區近邊不等於已核實單一收回價。</div>
-      ${!res.isFuturesEqUnit ? `<div class="notice-red">🚨 <b>街貨單位口徑警示（陷阱攔截）</b>：目前數據來源為 <b>${res.unitLabel}</b>，<b>並非</b>對沖期指張數。<b>只有「區間佔比 %」具參考價值，嚴禁將絕對數值同期指張數直接比較！</b></div>` : ""}
+      <div class="notice">⚠️ <b>啟發式免責與封頂規則（V4.6）</b>：基準到達率封頂 85.0%，磁吸調整後硬封頂 <b>90.0%</b>；細貨區（佔比 &lt;5% 或 &lt;150 張）不獲正向磁吸加成。所有機率均未經回測，不代表發行商意圖。</div>
+      ${!res.isFuturesEqUnit ? `<div class="notice-red">🚨 <b>街貨單位口徑警示（陷阱攔截）</b>：目前數據來源為 <b>${res.unitLabel}</b>，<b>並非</b>對沖期指張數。只有「區間佔比 %」具參考價值。</div>` : ""}
 
       <div class="grid-2">
         <div class="card">
@@ -559,7 +652,7 @@ function renderAll() {
             <p>最大熊區 <b class="mono">${res.duelMax.bear.low}–${res.duelMax.bear.high}</b>（佔比 ${res.duelMax.bear.share}%，距 ${fmt(res.duelMax.bear.distNear)} 點）<br/>
                vs 最大牛區 <b class="mono">${res.duelMax.bull.low}–${res.duelMax.bull.high}</b>（佔比 ${res.duelMax.bull.share}%，距 ${fmt(res.duelMax.bull.distNear)} 點）</p>
             <p>相對先達率：<span class="badge b-bear">熊區 ${res.duelMax.bearRel}%</span> vs <span class="badge b-bull">牛區 ${res.duelMax.bullRel}%</span></p>
-            ${res.duelMax.asymmetricWarning ? `<div class="notice">⚠️ <b>距離嚴重不對稱（相差 ${res.duelMax.distGap} 點）</b>：此比例主要反映兩邊距離懸殊，請以左側「實戰第一戰」為準。</div>` : ""}
+            ${res.duelMax.asymmetricWarning ? `<div class="notice">⚠️ <b>距離嚴重不對稱（相差 ${res.duelMax.distGap} 點）</b>：請以左側「實戰第一戰」為準。</div>` : ""}
           ` : '<p class="tag-na">未能核實</p>'}
         </div>
       </div>
@@ -579,12 +672,12 @@ function renderAll() {
       </div>
 
       <div class="card">
-        <h2>未觸及街貨到達率（以日線現貨收市 ${fmt(s.close)} 計｜單位：${res.unitLabel}）</h2>
+        <h2>未觸及街貨到達率（封頂 ≤90%｜以日線現貨收市 ${fmt(s.close)} 計｜單位：${res.unitLabel}）</h2>
         <div class="table-wrap"><table>
           <thead><tr><th>區間（已排除觸及區）</th><th class="num">街貨量 (${res.unitLabel})</th><th class="num">當日增減</th><th class="num">佔比</th><th class="num">近邊距離</th><th class="num">1日(基/吸)</th><th class="num">3日(基/吸)</th><th class="num">5日(基/吸)</th></tr></thead>
           <tbody>
             ${res.allSpotActive.length ? res.allSpotActive.map(z => `<tr>
-              <td><span class="badge ${z.type === "bear" ? "b-bear" : "b-bull"}">${z.type === "bear" ? "熊" : "牛"}</span> <span class="mono">${z.low}–${z.high}</span></td>
+              <td><span class="badge ${z.type === "bear" ? "b-bear" : "b-bull"}">${z.type === "bear" ? "熊" : "牛"}</span> <span class="mono">${z.low}–${z.high}</span>${z.isThinZone ? ' <span class="badge b-muted">細貨不加成</span>' : ""}</td>
               <td class="num">${fmtInt(z.qty)}</td>
               <td class="num">${fmtChg(z.chg)}</td>
               <td class="num"><b>${z.share}%</b></td>
@@ -598,11 +691,6 @@ function renderAll() {
       </div>
     `;
 
-    const oiQuad = (s.close != null && s.prevClose != null && f.oiChg != null)
-      ? (s.close >= s.prevClose
-          ? (f.oiChg >= 0 ? "價升 OI 升 → 推論：新長倉入場" : "價升 OI 跌 → 推論：空倉回補")
-          : (f.oiChg >= 0 ? "價跌 OI 升 → 推論：新空倉建立" : "價跌 OI 跌 → 推論：長倉平倉"))
-      : "未能核實";
     const volRatio = (f.volume && f.vol20Avg) ? (f.volume / f.vol20Avg).toFixed(2) + "x" : "未能核實";
     const nightGap = (f.nightClose != null && f.dayClose != null) ? +(f.nightClose - f.dayClose).toFixed(2) : null;
 
@@ -614,7 +702,7 @@ function renderAll() {
           <tbody>
             <tr><td>日市基差（期指日市 − 現貨收市）</td><td class="num">${res.basis != null ? (res.basis >= 0 ? "+" : "") + fmt(res.basis) + " 點 (" + res.basisPct + "%)" : fmt(null)}</td><td>近 5 日均基差 ${fmt(f.avgBasis5d)}｜近 20 日均基差 ${fmt(f.avgBasis20d)}</td></tr>
             <tr><td>官方結算價 (${f.frontMonth || "當月"})</td><td class="num">${fmt(f.settlement)}</td><td>HKEX 日報日期：${f.hkexReportDate || "未能核實"}</td></tr>
-            <tr><td>當月期指 OI 及單日增減</td><td class="num">${fmtInt(f.oi)}（${f.oiChg != null ? (f.oiChg >= 0 ? "+" : "") + fmtInt(f.oiChg) : "未能核實"}）</td><td>${oiQuad}${f.noi ? `｜未平倉淨數(NOI): ${fmtInt(f.noi)}` : ""}</td></tr>
+            <tr><td>當月期指 OI 及單日增減</td><td class="num">${fmtInt(f.oi)}（${f.oiChg != null ? (f.oiChg >= 0 ? "+" : "") + fmtInt(f.oiChg) : "未能核實"}）</td><td><b>${res.oiEval.label}</b><br><span class="subtitle">${res.oiEval.detail}${f.noi ? `｜未平倉淨數(NOI): ${fmtInt(f.noi)}` : ""}</span></td></tr>
             <tr><td>成交量 vs 20 日均量</td><td class="num">${fmtInt(f.volume)} / ${fmtInt(f.vol20Avg)}（${volRatio}）</td><td>下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}（>30% 屬轉倉期）</td></tr>
             <tr><td>夜期收市 vs 日市收市</td><td class="num">${nightGap != null ? (nightGap >= 0 ? "+" : "") + fmt(nightGap) + " 點" : fmt(null)}</td><td>夜期獨立口徑（${fmt(f.nightClose)}），不改變日線狀態機判定</td></tr>
           </tbody>
@@ -624,7 +712,7 @@ function renderAll() {
 
     document.getElementById("t4").innerHTML = `
       <div class="card">
-        <h2>現時期指口徑重算（等值現貨 = 即時期指 − 基差）</h2>
+        <h2>現時期指口徑重算（等值現貨 = 即時期指 − 基差｜磁吸封頂 ≤90%）</h2>
         <div class="input-row">
           <label class="field">輸入即時期指價<input type="number" id="liveFutIn" step="1" value="${res.liveRef ?? ""}" /></label>
           <button class="btn btn-primary" onclick="applyLiveFutures()">即時重算街貨距離</button>
@@ -634,13 +722,13 @@ function renderAll() {
         ${res.equivSpot == null
           ? '<div class="notice">⛔ 基差缺失或即時期指未輸入：主計算強制標示「未能核實」，嚴禁用未調整期指距離冒充。</div>'
           : `<div class="table-wrap"><table>
-              <thead><tr><th>排名</th><th>未觸及區間（近邊）</th><th class="num">等值現貨距離（主計算）</th><th class="num">未調整期指距離（僅對照）</th><th class="num">3日到達(磁吸·啟發式)</th></tr></thead>
+              <thead><tr><th>排名</th><th>未觸及區間（近邊）</th><th class="num">等值現貨距離（主計算）</th><th class="num">未調整期指距離（僅對照）</th><th class="num">3日到達(磁吸≤90%·啟發式)</th></tr></thead>
               <tbody>
                 ${res.liveZones.map((z, i) => {
                   const rawDist = Math.abs(z.nearEdge - res.liveRef).toFixed(2);
                   return `<tr>
                     <td class="mono">#${i + 1}</td>
-                    <td><span class="badge ${z.type === "bear" ? "b-bear" : "b-bull"}">${z.type === "bear" ? "熊" : "牛"}</span> <span class="mono">${z.low}–${z.high}</span>（近邊 ${z.nearEdge}）</td>
+                    <td><span class="badge ${z.type === "bear" ? "b-bear" : "b-bull"}">${z.type === "bear" ? "熊" : "牛"}</span> <span class="mono">${z.low}–${z.high}</span>（近邊 ${z.nearEdge}）${z.isThinZone ? ' <span class="badge b-muted">細貨</span>' : ""}</td>
                     <td class="num"><b>${fmt(z.distNear)} 點</b></td>
                     <td class="num" style="color:var(--muted)">${rawDist} 點（對照）</td>
                     <td class="num">${z.p3Adj}%</td>
@@ -653,18 +741,18 @@ function renderAll() {
 
     const traps = [
       ["五口徑嚴格隔離（現貨/日市/結算/夜期/CFD）", true, "已分開標示"],
+      ["無舊數據扮新（南向日期 == 交易日）", sb.valid, sb.valid ? `南向日期 ${sb.date} 與交易日一致` : `❌ ${sb.staleReason || "缺當日南向數據"}`],
       ["街貨日期標註，無舊數據扮新", !!currentData.cbbcDataDate, currentData.cbbcUpdatedAt || currentData.cbbcDataDate || "缺日期"],
       ["街貨單位一致性（對沖期指張數）", res.isFuturesEqUnit, res.isFuturesEqUnit ? "對沖期指張數口徑" : "❌ 非期指張數（現為萬股聚合）"],
+      ["啟發式到達率封頂（≤90%）與細貨防誇大", true, "基準≤85%，磁吸≤90%，細貨區不加成"],
+      ["OI 四象限方向背離拒給分", true, res.oiEval.label],
       ["雙軌對決防誇大（最近第一戰 vs 最大重貨）", true, res.duelMax?.asymmetricWarning ? "⚠️ 最大重貨對決距離不對稱，已警示" : "正常"],
-      ["已觸及牛熊區自動排除出排名與分母", true, "已套用低位/高位排除規則"],
-      ["基差缺失時禁止以未調整距離冒充主計算", true, "防呆開啟"],
-      ["五維評分公式透明且缺數拒評", true, "已公開公式，缺數標未能核實"],
-      ["轉倉期（下月 OI 佔比）警示檢查", f.nextMonthOiRatio != null, f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "缺 OI 數據"]
+      ["已觸及牛熊區自動排除出排名與分母", true, "已套用低位/高位排除規則"]
     ];
     document.getElementById("t5").innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <h2>V4.4 陷阱檢查清單</h2>
+          <h2>V4.6 陷阱檢查清單</h2>
           <div class="table-wrap"><table>
             <thead><tr><th>檢查項目</th><th class="num">結果</th><th>說明</th></tr></thead>
             <tbody>${traps.map(([t, ok, note]) => `<tr><td>${t}</td><td class="num"><span class="badge ${ok ? "b-bull" : "b-bear"}">${ok ? "✅ 通過" : "❌ 未通過/待核"}</span></td><td style="color:var(--muted)">${note}</td></tr>`).join("")}</tbody>
@@ -672,8 +760,8 @@ function renderAll() {
         </div>
         <div class="card">
           <h2>未能核實清單（已試來源透明記錄）</h2>
-          ${(currentData.unverified && currentData.unverified.length)
-            ? `<ul>${currentData.unverified.map(u => `<li><b>${u.item}</b>：${u.reason}<br><span class="subtitle">已試來源：${(u.tried || []).join("、")}</span></li>`).join("")}</ul>`
+          ${res.effectiveUnverified.length
+            ? `<ul>${res.effectiveUnverified.map(u => `<li><b>${u.item}</b>：${u.reason}<br><span class="subtitle">已試來源：${(u.tried || []).join("、")}</span></li>`).join("")}</ul>`
             : '<p class="tag-na">全部核心指標均已核實！</p>'}
         </div>
       </div>
@@ -702,7 +790,7 @@ function renderAll() {
           </div>
         </div>
         <div class="card">
-          <h2>券商街貨表一鍵貼上解析（UBS / 中銀 / 法興「對沖期指張數」）</h2>
+          <h2>券商街貨表一鍵貼上解析（BOCI / UBS「對沖期指張數」）</h2>
           <textarea id="pasteBox" placeholder="範例格式（對沖期指張數）：&#10;熊 22100-22199 510 +201&#10;牛 21500-21599 615 +140"></textarea>
           <div style="display:flex;gap:8px;margin-top:8px;">
             <button class="btn" onclick="fillPasteExample()">📋 填入測試範例</button>
@@ -725,7 +813,7 @@ function downloadMarkdownReport() {
   const md = buildMarkdownReport(currentData, analyzeData(currentData, liveFuturesInput, simulateMissingBasis));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
-  a.download = `V44_Audit_Report_${currentData.tradeDate}.md`;
+  a.download = `V46_Audit_Report_${currentData.tradeDate}.md`;
   a.click();
 }
 function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; renderAll(); }
