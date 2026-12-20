@@ -1,16 +1,16 @@
 {
-  "schemaVersion": "V4.7",
+  "schemaVersion": "V4.7-Final",
   "eventDay": {
     "isEventDay": true,
     "eventType": "index_rebalance",
     "eventLabel": "指數換馬日（富時／標普季度調整＋四巫日）",
-    "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，資金分與量能自動降級處理。"
+    "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，僅作事件日扭曲標註（資金分改採非ETF 100%＋ETF 20% 分解口徑，絕不疊加乘 0.5 重複打折）。"
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-18",
-  "collectedAt": "2026-12-21 05:05 HKT",
+  "collectedAt": "2026-12-21 05:15 HKT",
   "cbbcDataDate": "2026-12-18",
-  "cbbcUpdatedAt": "2026-12-20 23:03 HKT",
+  "cbbcUpdatedAt": "2026-12-21 05:06 HKT",
   "completeness": {
     "verified": 88,
     "total": 88,
@@ -68,10 +68,56 @@
     "shNetBil": -63.08,
     "szNetBil": -63.41,
     "totalNetBil": -126.49,
+    "etfBreakdownAvailable": true,
+    "etfNetBil": -113.7,
+    "nonEtfNetBil": -12.79,
+    "effectiveNetBil": -35.53,
+    "etfItems": [
+      {
+        "channel": "SSE",
+        "code": "02800",
+        "name": "TRACKER FUND",
+        "buyBil": 0.01,
+        "sellBil": 44.06,
+        "netBil": -44.05
+      },
+      {
+        "channel": "SSE",
+        "code": "02828",
+        "name": "HSCEI ETF",
+        "buyBil": 0.0,
+        "sellBil": 18.92,
+        "netBil": -18.92
+      },
+      {
+        "channel": "SSE",
+        "code": "03033",
+        "name": "CSOP HS TECH",
+        "buyBil": 0.14,
+        "sellBil": 11.44,
+        "netBil": -11.3
+      },
+      {
+        "channel": "SZSE",
+        "code": "02800",
+        "name": "TRACKER FUND",
+        "buyBil": 0.0,
+        "sellBil": 25.91,
+        "netBil": -25.91
+      },
+      {
+        "channel": "SZSE",
+        "code": "03033",
+        "name": "CSOP HS TECH",
+        "buyBil": 0.03,
+        "sellBil": 13.56,
+        "netBil": -13.52
+      }
+    ],
     "currency": "億港元",
     "isStale": false,
     "staleNote": null,
-    "source": "HKEX 官方港股通日報（滬+深買入減賣出，2026-12-18 億港元）"
+    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-18 億港元）"
   },
   "ohlcv": [
     {
