@@ -1,0 +1,68 @@
+{
+  "schemaVersion": "V4.3",
+  "mode": "github_auto",
+  "tradeDate": "2026-12-21",
+  "collectedAt": "2026-12-21 03:52 HKT",
+  "cbbcDataDate": null,
+  "cbbcUpdatedAt": null,
+  "completeness": {
+    "verified": 10,
+    "total": 88
+  },
+  "spot": {
+    "open": null,
+    "high": null,
+    "low": null,
+    "close": null,
+    "prevClose": null,
+    "source": "未能核實"
+  },
+  "futures": {
+    "dayClose": 22047.0,
+    "settlement": null,
+    "nightClose": null,
+    "oi": null,
+    "oiChg": null,
+    "volume": null,
+    "vol20Avg": null,
+    "nextMonthOiRatio": null,
+    "source": "etnet 期指行情"
+  },
+  "indicators": {
+    "ema20": null,
+    "macdHist": null,
+    "rsi14": null,
+    "atr14": null
+  },
+  "ohlcv": [],
+  "cbbc": {
+    "source": "未能核實",
+    "zones": []
+  },
+  "unverified": [
+    {
+      "item": "恒生指數日線 OHLCV",
+      "tried": [
+        "Yahoo Finance ^HSI 失敗 (HTTP 429)",
+        "etnet 恒指日線"
+      ],
+      "reason": "未能核實"
+    },
+    {
+      "item": "當月期指未平倉量 (OI) 及轉倉比例",
+      "tried": [
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
+        "HKEX 衍生產品日報 (https://www.hkex.com.hk/Market-Data/Statistics/Derivatives-Market/Daily-Market-Reports?sc_lang=zh-HK)"
+      ],
+      "reason": "需 HKEX 盤後日報 PDF/CSV 解析，暫未能核實"
+    },
+    {
+      "item": "牛熊證 100 點區間街貨分佈",
+      "tried": [
+        "法興 SG (https://hk.warrants.com/tc/cbbc/cbbc-distribution)",
+        "AASTOCKS (http://www.aastocks.com/tc/cbbc/distribution.aspx)"
+      ],
+      "reason": "發行商／財經網對海外雲端 IP 有限制，未能核實（可在網頁分頁⑦手動貼上）"
+    }
+  ]
+}
