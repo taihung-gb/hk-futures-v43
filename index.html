@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>港股期貨審查員 V4.3 — 自動採集與街貨影響審計終端</title>
+<title>港股期貨審查員 V4.3.3 — 自動採集與街貨影響審計終端</title>
 <style>
   :root {
     --bg: #080d1a;
@@ -23,21 +23,15 @@
   }
   * { box-sizing: border-box; }
   body {
-    margin: 0;
-    background: var(--bg);
-    color: var(--text);
+    margin: 0; background: var(--bg); color: var(--text);
     font-family: -apple-system, BlinkMacSystemFont, "PingFang HK", "Noto Sans TC", "Microsoft JhengHei", sans-serif;
-    line-height: 1.5;
-    overflow-x: hidden;
+    line-height: 1.5; overflow-x: hidden;
   }
   .mono { font-family: var(--mono); font-variant-numeric: tabular-nums; }
   .wrap { max-width: 1280px; margin: 0 auto; padding: 14px; }
   header {
-    background: var(--panel);
-    border: 1px solid var(--border);
-    border-radius: 12px;
-    padding: 16px;
-    margin-bottom: 14px;
+    background: var(--panel); border: 1px solid var(--border);
+    border-radius: 12px; padding: 16px; margin-bottom: 14px;
   }
   .top-row { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 12px; }
   h1 { margin: 0; font-size: 1.25rem; letter-spacing: 0.3px; }
@@ -52,20 +46,13 @@
   .b-muted { background: rgba(148,163,184,.12); color: var(--muted); }
   .b-accent { background: rgba(56,189,248,.14); color: var(--accent); border-color: rgba(56,189,248,.4); }
 
-  .kpi-grid {
-    display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr));
-    gap: 10px; margin-top: 14px;
-  }
-  .kpi {
-    background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px;
-  }
+  .kpi-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 10px; margin-top: 14px; }
+  .kpi { background: var(--panel2); border: 1px solid var(--border); border-radius: 10px; padding: 10px 12px; }
   .kpi .lbl { font-size: 0.75rem; color: var(--muted); }
   .kpi .val { font-size: 1.2rem; font-weight: 700; margin-top: 2px; }
   .kpi .src { font-size: 0.7rem; color: var(--muted); margin-top: 2px; }
 
-  .tabs {
-    display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px;
-  }
+  .tabs { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 14px; }
   .tab-btn {
     background: var(--panel); color: var(--muted); border: 1px solid var(--border);
     padding: 8px 13px; border-radius: 8px; cursor: pointer; font-size: 0.86rem; font-weight: 600;
@@ -79,7 +66,6 @@
     padding: 16px; margin-bottom: 14px;
   }
   .card h2 { margin: 0 0 10px; font-size: 1.02rem; color: var(--accent); }
-  .card h3 { margin: 12px 0 8px; font-size: 0.92rem; color: var(--text); }
 
   .table-wrap { overflow-x: auto; }
   table { width: 100%; border-collapse: collapse; font-size: 0.85rem; }
@@ -97,7 +83,7 @@
 
   .input-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
   label.field { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; color: var(--muted); }
-  input[type="number"], input[type="text"], select, textarea {
+  input[type="number"], select, textarea {
     background: var(--bg); color: var(--text); border: 1px solid var(--border);
     border-radius: 8px; padding: 8px 10px; font-family: var(--mono); font-size: 0.88rem;
   }
@@ -107,11 +93,15 @@
   .bar-label { width: 112px; flex-shrink: 0; font-family: var(--mono); }
   .bar-track { flex: 1; background: var(--bg); height: 18px; border-radius: 4px; overflow: hidden; border: 1px solid var(--border); }
   .bar-fill { height: 100%; }
-  .bar-val { width: 90px; text-align: right; font-family: var(--mono); font-size: 0.78rem; }
+  .bar-val { width: 165px; text-align: right; font-family: var(--mono); font-size: 0.78rem; }
 
   .notice {
     padding: 10px 12px; border-radius: 8px; font-size: 0.82rem; margin: 10px 0;
     background: var(--warn-bg); border: 1px solid rgba(245,158,11,.35); color: #fde68a;
+  }
+  .notice-red {
+    padding: 10px 12px; border-radius: 8px; font-size: 0.82rem; margin: 10px 0;
+    background: var(--bear-bg); border: 1px solid rgba(239,68,68,.45); color: #fecaca;
   }
   .err-banner {
     display: none; padding: 12px; border-radius: 8px; margin-bottom: 12px;
@@ -132,8 +122,8 @@
   <header>
     <div class="top-row">
       <div>
-        <h1>港股期貨審查員 V4.3 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
-        <div class="subtitle">獨立審查員模式：只做數據採集、口徑隔離、量化審計與挑錯；禁止買賣指令或倉位建議。</div>
+        <h1>港股期貨審查員 V4.3.3 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
+        <div class="subtitle">獨立審查員模式：雙軌對決（第一戰 vs 最大重貨）、單位口徑防呆、誠實完整度與公開評分公式。</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button class="btn" onclick="tryLoadGitHubData(true)">🔄 讀取最新 GitHub 數據</button>
@@ -141,7 +131,6 @@
         <button class="btn btn-primary" onclick="downloadMarkdownReport()">⬇️ 下載六部分報告 (.md)</button>
       </div>
     </div>
-
     <div class="kpi-grid" id="topKpis"></div>
   </header>
 
@@ -165,9 +154,8 @@
 </div>
 
 <script>
-// ========== 2026-12-17 固定驗收基準數據 ==========
 const BENCHMARK_20261217 = {
-  schemaVersion: "V4.3",
+  schemaVersion: "V4.3.3",
   mode: "benchmark_20261217",
   tradeDate: "2026-12-17",
   collectedAt: "2026-12-17 22:30 HKT",
@@ -189,6 +177,9 @@ const BENCHMARK_20261217 = {
   priorConsecutiveBelow21915: 0,
   cbbc: {
     source: "BOCI / AASTOCKS 街貨（驗收基準）",
+    unitType: "futures_equivalent",
+    unitLabel: "張(等值期指)",
+    hasDailyChg: true,
     zones: [
       { type: "bear", low: 22400, high: 22499, qty: 420, chg: 45 },
       { type: "bear", low: 22300, high: 22399, qty: 485, chg: 62 },
@@ -211,7 +202,6 @@ let liveFuturesInput = 22019.00;
 let simulateMissingBasis = false;
 let historyDates = [];
 
-// ========== 數學引擎（程式計算，絕不心算） ==========
 function erf(x) {
   const sign = x >= 0 ? 1 : -1;
   x = Math.abs(x);
@@ -222,13 +212,11 @@ function erf(x) {
 }
 function normCdf(x) { return 0.5 * (1 + erf(x / Math.SQRT2)); }
 
-// 首達機率（反射原理 ATR 距離模型）：2 * (1 - Phi(dist / (ATR * sqrt(days))))
 function atrReachProb(dist, atr, days) {
   if (dist == null || atr == null || atr <= 0) return null;
   if (dist <= 0) return 100;
   const z = dist / (atr * Math.sqrt(days));
-  const p = 2 * (1 - normCdf(z));
-  return Math.max(0.1, Math.min(99.9, p * 100));
+  return Math.max(0.1, Math.min(99.9, 2 * (1 - normCdf(z)) * 100));
 }
 
 function fmt(n, d = 2) {
@@ -239,20 +227,26 @@ function fmtInt(n) {
   if (n == null || Number.isNaN(n)) return '<span class="tag-na">未能核實</span>';
   return Math.round(Number(n)).toLocaleString("en-US");
 }
+function fmtChg(c) {
+  if (c == null || Number.isNaN(c)) return "增減未能核實";
+  return (c >= 0 ? "+" : "") + Math.round(c).toLocaleString("en-US");
+}
 
 function analyzeData(data, liveFut = null, forceMissingBasis = false) {
   const spot = data.spot || {};
   const fut = data.futures || {};
   const ind = data.indicators || {};
   const atr = ind.atr14 || 340;
+  const cbbcMeta = data.cbbc || {};
+  const unitType = cbbcMeta.unitType || (String(cbbcMeta.source || "").includes("etnet") ? "ten_thousand_shares_est" : "futures_equivalent");
+  const unitLabel = cbbcMeta.unitLabel || (unitType === "futures_equivalent" ? "張" : "萬股(聚合)");
+  const isFuturesEqUnit = unitType === "futures_equivalent";
 
   const basis = (!forceMissingBasis && fut.dayClose != null && spot.close != null)
     ? +(fut.dayClose - spot.close).toFixed(2)
     : null;
-
   const basisPct = (basis != null && spot.close) ? +(basis / spot.close * 100).toFixed(2) : null;
 
-  // 狀態機判定（V4.3 固定規則）
   const invalidationLine = +(21915 - 0.5 * atr).toFixed(2);
   let state = "中性觀察", stateClass = "b-accent", stateReason = "日線收市介乎 21,915 與 23,208 之間。";
   if (spot.close == null) {
@@ -268,8 +262,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     stateReason = `單日收市 ${spot.close.toFixed(2)} 跌穿 21,915，但未滿足「連續 2 日收市 ≤ ${invalidationLine}」失效條件。`;
   }
 
-  // 街貨計算（已觸及排除規則）
-  const rawZones = (data.cbbc && data.cbbc.zones) ? data.cbbc.zones : [];
+  const rawZones = cbbcMeta.zones || [];
   const processed = rawZones.map(z => {
     let touched = false;
     if (z.type === "bull" && spot.low != null && spot.low <= z.high) touched = true;
@@ -281,11 +274,10 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
   const activeBears = processed.filter(z => z.type === "bear" && !z.touched);
   const totalBullQty = activeBulls.reduce((s, z) => s + z.qty, 0);
   const totalBearQty = activeBears.reduce((s, z) => s + z.qty, 0);
-
   const trendDown = (spot.close != null && ind.ema20 != null) ? spot.close < ind.ema20 : true;
 
   function enrichZones(list, totalQty, refPrice) {
-    return list.map((z, idx) => {
+    return list.map(z => {
       const share = totalQty > 0 ? +(z.qty / totalQty * 100).toFixed(1) : 0;
       const nearEdge = z.type === "bear" ? z.low : z.high;
       const farEdge = z.type === "bear" ? z.high : z.low;
@@ -297,7 +289,6 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
       const p5 = atrReachProb(distNear, atr, 5);
       const pFull3 = atrReachProb(distFar, atr, 3);
 
-      // 四因子磁吸調整（啟發式）
       const adjNeighbor = list.filter(o => Math.abs(o.low - z.low) === 100);
       const neighborAvg = adjNeighbor.length ? adjNeighbor.reduce((s, o) => s + o.qty, 0) / adjNeighbor.length : z.qty;
       const neighborRatio = neighborAvg > 0 ? +(z.qty / neighborAvg).toFixed(2) : 1;
@@ -305,7 +296,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
       let mult = 1.0;
       mult += Math.min(0.18, (share / 100) * 0.45);
       if (neighborRatio > 1.15) mult += Math.min(0.12, (neighborRatio - 1) * 0.15);
-      if (z.chg > 0) mult += Math.min(0.12, (z.chg / Math.max(100, z.qty)) * 0.25);
+      if (z.chg != null && z.chg > 0) mult += Math.min(0.12, (z.chg / Math.max(100, z.qty)) * 0.25);
       const withTrend = (trendDown && z.type === "bull") || (!trendDown && z.type === "bear");
       mult += withTrend ? 0.05 : -0.04;
 
@@ -314,7 +305,6 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
       const p5Adj = p5 != null ? Math.min(99.5, +(p5 * mult).toFixed(1)) : null;
       const expSweep = pFull3 != null ? Math.round(z.qty * (pFull3 / 100)) : null;
 
-      // 綜合排名分（距離權重最高，輔以街貨量與磁吸）
       const score = (p3Adj != null && distNear != null)
         ? +(p3Adj * 0.55 + (share * 0.6) + Math.max(0, 30 - distNear / 25)).toFixed(1)
         : 0;
@@ -334,21 +324,38 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
   const spotBulls = enrichZones(activeBulls, totalBullQty, spot.close);
   const spotBears = enrichZones(activeBears, totalBearQty, spot.close);
   const allSpotActive = [...spotBulls, ...spotBears].sort((a, b) => (a.distNear ?? 99999) - (b.distNear ?? 99999));
-  const top5Spot = [...spotBulls, ...spotBears].sort((a, b) => b.score - a.score).slice(0, 5);
 
-  const maxBull = [...spotBulls].sort((a, b) => b.qty - a.qty)[0] || null;
-  const maxBear = [...spotBears].sort((a, b) => b.qty - a.qty)[0] || null;
-
-  let duel = null;
-  if (maxBull && maxBear && maxBull.p3Adj && maxBear.p3Adj) {
-    const sum = maxBull.p3Adj + maxBear.p3Adj;
-    duel = {
-      bullRel: +(maxBull.p3Adj / sum * 100).toFixed(1),
-      bearRel: +(maxBear.p3Adj / sum * 100).toFixed(1),
+  // 雙軌對決：
+  // 對決 A（主對決／實戰第一戰）：最近未觸及牛區 vs 最近未觸及熊區
+  const nearestBull = [...spotBulls].sort((a, b) => (a.distNear ?? 99999) - (b.distNear ?? 99999))[0] || null;
+  const nearestBear = [...spotBears].sort((a, b) => (a.distNear ?? 99999) - (b.distNear ?? 99999))[0] || null;
+  let duelNearest = null;
+  if (nearestBull && nearestBear && nearestBull.p3Adj && nearestBear.p3Adj) {
+    const sum = nearestBull.p3Adj + nearestBear.p3Adj;
+    duelNearest = {
+      bull: nearestBull, bear: nearestBear,
+      bullRel: +(nearestBull.p3Adj / sum * 100).toFixed(1),
+      bearRel: +(nearestBear.p3Adj / sum * 100).toFixed(1),
+      distGap: +(Math.abs(nearestBull.distNear - nearestBear.distNear)).toFixed(1),
     };
   }
 
-  // 現時期指口徑重算（必須扣基差）
+  // 對決 B（次對決／最大重貨區對決）：最大牛區 vs 最大熊區（附距離不對稱警示）
+  const maxBull = [...spotBulls].sort((a, b) => b.qty - a.qty)[0] || null;
+  const maxBear = [...spotBears].sort((a, b) => b.qty - a.qty)[0] || null;
+  let duelMax = null;
+  if (maxBull && maxBear && maxBull.p3Adj && maxBear.p3Adj) {
+    const sum = maxBull.p3Adj + maxBear.p3Adj;
+    const distGap = +(Math.abs(maxBull.distNear - maxBear.distNear)).toFixed(1);
+    duelMax = {
+      bull: maxBull, bear: maxBear,
+      bullRel: +(maxBull.p3Adj / sum * 100).toFixed(1),
+      bearRel: +(maxBear.p3Adj / sum * 100).toFixed(1),
+      distGap,
+      asymmetricWarning: distGap > Math.max(300, atr),
+    };
+  }
+
   const liveRef = liveFut != null ? Number(liveFut) : (fut.liveDefault ?? fut.nightClose ?? fut.dayClose);
   const equivSpot = (liveRef != null && basis != null) ? +(liveRef - basis).toFixed(2) : null;
   const liveZones = equivSpot != null
@@ -356,12 +363,44 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
         .sort((a, b) => a.distNear - b.distNear)
     : [];
 
-  // 驗收基準檢查（僅於 2026-12-17 模式顯示對數結果）
+  // 五維評分（完全公開公式 + 缺數拒評機制）
+  let trendScore = null, trendFormula = "缺少現貨收市或 EMA20，未能核實";
+  if (spot.close != null && ind.ema20 != null) {
+    const emaAdj = spot.close > ind.ema20 ? 15 : -15;
+    const ladderAdj = spot.close > 23649 ? 30 : spot.close > 23208 ? 20 : spot.close > 22200 ? 5 : spot.close >= 21915 ? 0 : -15;
+    trendScore = Math.max(0, Math.min(100, 50 + emaAdj + ladderAdj));
+    trendFormula = `基準50 + EMA20(${emaAdj >= 0 ? "+" : ""}${emaAdj}) + 階梯(${ladderAdj >= 0 ? "+" : ""}${ladderAdj}) = ${trendScore}`;
+  }
+
+  let momScore = null, momFormula = "缺少 RSI(14)，未能核實";
+  if (ind.rsi14 != null) {
+    momScore = Math.round(ind.rsi14);
+    momFormula = `直接採用日線 RSI(14) = ${ind.rsi14}（MACD柱：${ind.macdHist ?? "未能核實"}）`;
+  }
+
+  let derivScore = null, derivFormula = "缺少 OI 增減或街貨等值口徑，依防誤導原則不輸出綜合分";
+  if (basis != null && fut.oiChg != null && isFuturesEqUnit) {
+    const basisAdj = basis > 0 ? 8 : -8;
+    const oiAdj = (spot.close >= spot.prevClose && fut.oiChg > 0) ? 10 : (spot.close < spot.prevClose && fut.oiChg > 0) ? -10 : 0;
+    derivScore = Math.max(0, Math.min(100, 50 + basisAdj + oiAdj));
+    derivFormula = `基準50 + 基差(${basisAdj >= 0 ? "+" : ""}${basisAdj}) + OI四象限(${oiAdj >= 0 ? "+" : ""}${oiAdj}) = ${derivScore}`;
+  } else if (basis != null) {
+    derivFormula = `僅有基差(${basis >= 0 ? "+" : ""}${basis}點)，缺少 OI/成交/等值張數，拒出黑盒分數`;
+  }
+
+  const scores = [
+    { dim: "趨勢", score: trendScore, formula: trendFormula },
+    { dim: "動量", score: momScore, formula: momFormula },
+    { dim: "市寬", score: null, formula: "缺少升跌家數，未能核實" },
+    { dim: "資金（南向）", score: null, formula: "缺少港股通淨流入，未能核實" },
+    { dim: "衍生品結構", score: derivScore, formula: derivFormula }
+  ];
+
+  // 驗收基準檢查
   const touchedBull217 = processed.find(z => z.type === "bull" && z.low === 21700);
   const bear221 = spotBears.find(z => z.low === 22100);
   const liveBear221 = liveZones.find(z => z.type === "bear" && z.low === 22100);
   const liveBull215 = liveZones.find(z => z.type === "bull" && z.low === 21500);
-
   const benchmarkChecks = [
     { name: "牛證 21,700–21,799 標「已部分觸及」並排除", pass: !!(touchedBull217 && touchedBull217.touched) },
     { name: "熊證 22,100–22,199 未觸及且保留（510 張 / +201）", pass: !!(bear221 && bear221.qty === 510 && bear221.chg === 201) },
@@ -371,65 +410,52 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     { name: "牛區近邊 21,599 距等值現貨 362.67 點", pass: !!(liveBull215 && liveBull215.distNear === 362.67) }
   ];
 
-  // 五維評分（簡明量化規則）
-  const scores = {
-    trend: spot.close != null ? (spot.close > 23208 ? 78 : spot.close > 21915 ? 48 : 32) : null,
-    momentum: ind.rsi14 != null ? Math.round(Math.max(10, Math.min(90, ind.rsi14))) : null,
-    breadth: null,
-    flow: null,
-    derivatives: basis != null ? (basis > 0 ? 58 : 42) : null
-  };
-
   return {
     basis, basisPct, invalidationLine, state, stateClass, stateReason,
-    processed, spotBulls, spotBears, allSpotActive, top5Spot, maxBull, maxBear, duel,
-    liveRef, equivSpot, liveZones, benchmarkChecks, scores, atr
+    processed, spotBulls, spotBears, allSpotActive,
+    nearestBull, nearestBear, duelNearest, maxBull, maxBear, duelMax,
+    liveRef, equivSpot, liveZones, benchmarkChecks, scores, atr,
+    unitType, unitLabel, isFuturesEqUnit
   };
 }
 
 function buildMarkdownReport(data, res) {
-  const s = data.spot || {}, f = data.futures || {}, ind = data.indicators || {};
+  const s = data.spot || {}, f = data.futures || {};
   const lines = [
-    `# 港股期貨審查員 V4.3 盤後審計報告（${data.tradeDate}）`,
-    `- 採集時間：${data.collectedAt}｜完整度：${data.completeness?.verified ?? 0}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
+    `# 港股期貨審查員 V4.3.3 盤後審計報告（${data.tradeDate}）`,
+    `- 採集時間：${data.collectedAt}｜誠實完整度：${data.completeness?.verified ?? 0}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
     ``,
     `## 1. 市場定錨（五口徑隔離）`,
     `- 恒指現貨收市：${s.close ?? "未能核實"}（高 ${s.high ?? "未能核實"} / 低 ${s.low ?? "未能核實"}）［來源：${s.source || "未能核實"}］`,
     `- 期指日市收市：${f.dayClose ?? "未能核實"}｜期指結算價：${f.settlement ?? "未能核實"}｜夜期收市：${f.nightClose ?? "未能核實"}`,
     `- 日市基差：${res.basis != null ? (res.basis >= 0 ? "+" : "") + res.basis + " 點 (" + res.basisPct + "%)" : "未能核實"}`,
-    `- 固定階梯距離（以現貨收市計）：`,
-    `  - 初步轉勢 (>23,208)：${s.close != null ? (23208 - s.close).toFixed(2) + " 點" : "未能核實"}`,
-    `  - 第一關 (23,395–23,500)：${s.close != null ? (23395 - s.close).toFixed(2) + " 點" : "未能核實"}`,
-    `  - 週線確認 (>23,649)：${s.close != null ? (23649 - s.close).toFixed(2) + " 點" : "未能核實"}`,
-    `  - 警戒位 (22,200)：${s.close != null ? (22200 - s.close).toFixed(2) + " 點" : "未能核實"}`,
-    `  - 失效門檻 (21,915 − 0.5×ATR = ${res.invalidationLine})：${s.close != null ? (s.close - res.invalidationLine).toFixed(2) + " 點" : "未能核實"}`,
+    `- 失效門檻 (21,915 − 0.5×ATR)：${res.invalidationLine}`,
     ``,
-    `## 2. 街貨影響（全部為啟發式估計，未經回測，不代表發行商意圖）`,
-    `- 街貨數據日期：${data.cbbcDataDate || "未能核實"}（${data.cbbc?.source || "未能核實"}）`,
-    `- 已排除「已部分觸及」區間：${res.processed.filter(z => z.touched).map(z => `${z.type === "bull" ? "牛" : "熊"} ${z.low}–${z.high}`).join("、") || "無"}`,
-    `- 最大未觸及牛區：${res.maxBull ? `${res.maxBull.low}–${res.maxBull.high}（${res.maxBull.qty}張，佔比 ${res.maxBull.share}%，3日到達 基準 ${res.maxBull.p3}% / 磁吸 ${res.maxBull.p3Adj}%，完全食晒預期 ${res.maxBull.expSweep} 張）` : "未能核實"}`,
-    `- 最大未觸及熊區：${res.maxBear ? `${res.maxBear.low}–${res.maxBear.high}（${res.maxBear.qty}張，佔比 ${res.maxBear.share}%，3日到達 基準 ${res.maxBear.p3}% / 磁吸 ${res.maxBear.p3Adj}%，完全食晒預期 ${res.maxBear.expSweep} 張）` : "未能核實"}`,
-    `- 牛熊對決相對先達率（啟發式未回測）：${res.duel ? `熊區 ${res.duel.bearRel}% vs 牛區 ${res.duel.bullRel}%` : "未能核實"}`,
-    `- 現時期指口徑重算（即時期指 ${res.liveRef ?? "未能核實"}，扣基差後等值現貨 ${res.equivSpot ?? "未能核實"}）：`,
-    ...res.liveZones.slice(0, 3).map((z, i) => `  ${i + 1}. ${z.type === "bear" ? "熊" : "牛"} ${z.low}–${z.high}（近邊 ${z.nearEdge}，距等值現貨 ${z.distNear} 點，3日磁吸 ${z.p3Adj}%［啟發式］）`),
+    `## 2. 街貨影響（啟發式未回測｜口徑：${res.unitLabel}）`,
+    ...(!res.isFuturesEqUnit ? [`- ⚠️ **單位口徑警示**：目前數據為 ${res.unitLabel}，**不可**同中銀／法興「等值期指張數」直接對比絕對值，僅區間佔比%可作參考。`] : []),
+    `- **主對決（實戰第一戰：最近熊區 vs 最近牛區）**：${res.duelNearest ? `熊 ${res.duelNearest.bear.low}–${res.duelNearest.bear.high}（距 ${res.duelNearest.bear.distNear} 點，3日磁吸 ${res.duelNearest.bear.p3Adj}%）vs 牛 ${res.duelNearest.bull.low}–${res.duelNearest.bull.high}（距 ${res.duelNearest.bull.distNear} 點，3日磁吸 ${res.duelNearest.bull.p3Adj}%）→ 相對先達：**熊 ${res.duelNearest.bearRel}% vs 牛 ${res.duelNearest.bullRel}%**［啟發式］` : "未能核實"}`,
+    `- **次對決（最大重貨區對決）**：${res.duelMax ? `最大熊 ${res.duelMax.bear.low}–${res.duelMax.bear.high}（距 ${res.duelMax.bear.distNear} 點）vs 最大牛 ${res.duelMax.bull.low}–${res.duelMax.bull.high}（距 ${res.duelMax.bull.distNear} 點）→ 相對先達：熊 ${res.duelMax.bearRel}% vs 牛 ${res.duelMax.bullRel}%${res.duelMax.asymmetricWarning ? "（⚠️ 兩邊距離差 " + res.duelMax.distGap + " 點，嚴重不對稱，勿誤解為一面倒方向）" : ""}` : "未能核實"}`,
+    `- 現時期指口徑重算（即時期指 ${res.liveRef ?? "未能核實"}，等值現貨 ${res.equivSpot ?? "未能核實"}）：`,
+    ...res.liveZones.slice(0, 4).map((z, i) => `  ${i + 1}. ${z.type === "bear" ? "熊" : "牛"} ${z.low}–${z.high}（近邊 ${z.nearEdge}，距等值現貨 ${z.distNear} 點，佔比 ${z.share}%，3日磁吸 ${z.p3Adj}%［啟發式］）`),
     ``,
     `## 3. 期貨影響`,
     `- 當月 OI：${f.oi ?? "未能核實"}（單日增減 ${f.oiChg ?? "未能核實"}）｜成交量：${f.volume ?? "未能核實"}（20日均量 ${f.vol20Avg ?? "未能核實"}）`,
-    `- 下月 OI 佔比（轉倉監測）：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}`,
+    `- 下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}`,
     ``,
-    `## 4. 狀態同評分`,
+    `## 4. 狀態同評分（公開公式，缺數拒評）`,
     `- 四態判定：**${res.state}** — ${res.stateReason}`,
-    `- 五維評分：趨勢 ${res.scores.trend ?? "未能核實"}｜動量(RSI14) ${res.scores.momentum ?? "未能核實"}｜市寬 未能核實｜資金 未能核實｜衍生品結構 ${res.scores.derivatives ?? "未能核實"}`,
+    ...res.scores.map(sc => `- ${sc.dim}：${sc.score ?? "未能核實"}（${sc.formula}）`),
     ``,
     `## 5. 陷阱檢查結果`,
-    `- 五口徑隔離：通過｜已觸及區排除：通過｜基差缺失防呆：通過｜啟發式免責標註：通過`,
+    `- 街貨單位一致性（等值期指張數）：${res.isFuturesEqUnit ? "通過" : "❌ 未通過（現為萬股聚合，僅佔比有效）"}`,
+    `- 雙軌對決防誇大：通過（已區分「實戰第一戰」與「最大重貨區對決」）`,
     ``,
     `## 6. 未能核實清單`,
     ...(data.unverified && data.unverified.length
       ? data.unverified.map(u => `- ${u.item}（已試：${(u.tried || []).join("、")}；原因：${u.reason}）`)
       : ["- 無"]),
     ``,
-    `> **研究聲明**：本報告由港股期貨審查員 V4.3 程式自動計算生成，所有街貨到達率與磁吸調整均屬未經回測之啟發式模型，只供量化研究參考，不構成任何投資建議、買賣指令或盈利保證。`
+    `> **研究聲明**：所有街貨到達率與磁吸調整均屬未經回測之啟發式模型，只供量化研究參考，不構成投資建議。`
   ];
   return lines.join("\n");
 }
@@ -439,26 +465,19 @@ function renderAll() {
     const res = analyzeData(currentData, liveFuturesInput, simulateMissingBasis);
     const s = currentData.spot || {}, f = currentData.futures || {}, ind = currentData.indicators || {};
 
-    // Mode Badge
     const mb = document.getElementById("modeBadge");
-    if (currentData.mode === "github_auto") {
-      mb.className = "badge b-bull"; mb.textContent = "GitHub 自動採集數據";
-    } else if (currentData.mode === "manual_paste") {
-      mb.className = "badge b-warn"; mb.textContent = "手動貼上券商數據";
-    } else {
-      mb.className = "badge b-accent"; mb.textContent = "2026-12-17 驗收基準";
-    }
+    if (currentData.mode === "github_auto") { mb.className = "badge b-bull"; mb.textContent = "GitHub 自動採集數據"; }
+    else if (currentData.mode === "manual_paste") { mb.className = "badge b-warn"; mb.textContent = "手動貼上券商數據"; }
+    else { mb.className = "badge b-accent"; mb.textContent = "2026-12-17 驗收基準"; }
 
-    // Top KPIs
     document.getElementById("topKpis").innerHTML = `
       <div class="kpi"><div class="lbl">數據日期 / 採集時間</div><div class="val mono">${currentData.tradeDate}</div><div class="src">${currentData.collectedAt}</div></div>
-      <div class="kpi"><div class="lbl">完整度評分</div><div class="val mono">${currentData.completeness?.verified ?? 0} / ${currentData.completeness?.total ?? 88}</div><div class="src">未核實項目：${(currentData.unverified || []).length} 項</div></div>
+      <div class="kpi"><div class="lbl">誠實完整度評分</div><div class="val mono">${currentData.completeness?.verified ?? 0} / ${currentData.completeness?.total ?? 88}</div><div class="src">未核實項目：${(currentData.unverified || []).length} 項</div></div>
       <div class="kpi"><div class="lbl">V4.3 四態狀態機</div><div class="val"><span class="badge ${res.stateClass}">${res.state}</span></div><div class="src">失效線：${res.invalidationLine}</div></div>
       <div class="kpi"><div class="lbl">恒指現貨收市（日線）</div><div class="val mono">${fmt(s.close)}</div><div class="src">${s.source || "未能核實"}</div></div>
       <div class="kpi"><div class="lbl">日市基差（期指−現貨）</div><div class="val mono">${res.basis != null ? (res.basis >= 0 ? "+" : "") + fmt(res.basis) : '<span class="tag-na">未能核實</span>'}</div><div class="src">${res.basisPct != null ? res.basisPct + "%" : "同日同口徑"}</div></div>
     `;
 
-    // Tab 1: 總覽審計
     const ladders = [
       ["週線確認位", "> 23,649", 23649],
       ["第一關（區間下緣）", "23,395–23,500", 23395],
@@ -467,6 +486,7 @@ function renderAll() {
       ["失效基準位", "21,915", 21915],
       ["兩日失效門檻 (21,915−0.5×ATR)", res.invalidationLine.toFixed(2), res.invalidationLine]
     ];
+
     document.getElementById("t1").innerHTML = `
       <div class="card">
         <h2>四態狀態機判定與五口徑隔離總覽</h2>
@@ -479,6 +499,16 @@ function renderAll() {
             <tr><td>當月期指結算價</td><td class="num">${fmt(f.settlement)}</td><td>${f.source || "未能核實"}</td></tr>
             <tr><td>夜期收市價（獨立口徑）</td><td class="num">${fmt(f.nightClose)}</td><td>${f.source || "未能核實"}</td></tr>
             <tr><td>技術指標（程式日線實算）</td><td class="num">EMA20 ${fmt(ind.ema20)}｜RSI14 ${fmt(ind.rsi14)}｜ATR14 ${fmt(ind.atr14)}</td><td>日線 OHLCV 計算</td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <h2>五維評分（完全公開公式，缺數據則拒評）</h2>
+        <div class="table-wrap"><table>
+          <thead><tr><th>維度</th><th class="num">分數 (0–100)</th><th>計算公式與證據來源</th></tr></thead>
+          <tbody>
+            ${res.scores.map(sc => `<tr><td><b>${sc.dim}</b></td><td class="num">${sc.score != null ? sc.score : '<span class="tag-na">未能核實</span>'}</td><td style="color:var(--muted)">${sc.formula}</td></tr>`).join("")}
           </tbody>
         </table></div>
       </div>
@@ -497,59 +527,74 @@ function renderAll() {
             </tbody>
           </table></div>
         </div>
-
         <div class="card">
           <h2>2026-12-17 驗收基準自動核對</h2>
           <div class="table-wrap"><table>
             <thead><tr><th>驗收項目</th><th class="num">狀態</th></tr></thead>
-            <tbody>
-              ${res.benchmarkChecks.map(c => `<tr><td>${c.name}</td><td class="num"><span class="badge ${c.pass ? "b-bull" : "b-muted"}">${c.pass ? "✅ 通過" : "非基準數據"}</span></td></tr>`).join("")}
-            </tbody>
+            <tbody>${res.benchmarkChecks.map(c => `<tr><td>${c.name}</td><td class="num"><span class="badge ${c.pass ? "b-bull" : "b-muted"}">${c.pass ? "✅ 通過" : "非基準數據"}</span></td></tr>`).join("")}</tbody>
           </table></div>
         </div>
       </div>
     `;
 
-    // Tab 2: 牛熊街貨
+    // Tab 2: 牛熊街貨（雙軌對決 + 單位口徑警示）
     const maxQty = Math.max(1, ...res.processed.map(z => z.qty || 0));
     document.getElementById("t2").innerHTML = `
-      <div class="notice">⚠️ <b>啟發式免責聲明</b>：所有牛熊街貨到達率、四因子磁吸調整及對決比例均為未經回測之啟發式模型，不代表發行商對沖意圖，亦不保證觸及。100 點聚合區近邊不等於已核實單一收回價。</div>
-      <div class="card">
-        <h2>牛熊街貨分佈圖（街貨日期：${currentData.cbbcDataDate || "未能核實"}｜來源：${currentData.cbbc?.source || "未能核實"}）</h2>
-        ${res.processed.length ? res.processed.map(z => {
-          const w = Math.max(3, Math.round((z.qty / maxQty) * 100));
-          const col = z.touched ? "#64748b" : (z.type === "bear" ? "var(--bear)" : "var(--bull)");
-          const tag = z.touched ? " [已部分觸及·已排除]" : "";
-          return `<div class="bar-row">
-            <div class="bar-label">${z.type === "bear" ? "🔴熊" : "🟢牛"} ${z.low}-${z.high}</div>
-            <div class="bar-track"><div class="bar-fill" style="width:${w}%;background:${col};"></div></div>
-            <div class="bar-val">${fmtInt(z.qty)}張 (${z.chg >= 0 ? "+" : ""}${fmtInt(z.chg)})${tag}</div>
-          </div>`;
-        }).join("") : '<p class="tag-na">未載入街貨分佈數據。請至「⑦ 歷史回放／貼上數據」貼上法興／瑞銀／AASTOCKS 街貨表。</p>'}
+      <div class="notice">⚠️ <b>啟發式免責聲明</b>：所有到達率與磁吸調整均未經回測，不代表發行商意圖。100 點聚合區近邊不等於已核實單一收回價。</div>
+      ${!res.isFuturesEqUnit ? `<div class="notice-red">🚨 <b>街貨單位口徑警示（陷阱攔截）</b>：目前數據來源為 <b>${res.unitLabel}</b>，<b>並非</b>中銀／法興嘅「等值期指張數」（兩者相差約 50–100 倍）。<b>只有「區間佔比 %」具參考價值，嚴禁將絕對數值同中銀張數直接比較！</b></div>` : ""}
+
+      <div class="grid-2">
+        <div class="card">
+          <h2>⚔️ 主對決：實戰第一戰（最近熊區 vs 最近牛區）</h2>
+          ${res.duelNearest ? `
+            <p>最近熊區 <b class="mono">${res.duelNearest.bear.low}–${res.duelNearest.bear.high}</b>（距 ${fmt(res.duelNearest.bear.distNear)} 點，3日磁吸 ${res.duelNearest.bear.p3Adj}%）<br/>
+               vs 最近牛區 <b class="mono">${res.duelNearest.bull.low}–${res.duelNearest.bull.high}</b>（距 ${fmt(res.duelNearest.bull.distNear)} 點，3日磁吸 ${res.duelNearest.bull.p3Adj}%）</p>
+            <p>相對先達率（啟發式）：<span class="badge b-bear">熊區 ${res.duelNearest.bearRel}%</span> vs <span class="badge b-bull">牛區 ${res.duelNearest.bullRel}%</span>（距離差 ${res.duelNearest.distGap} 點）</p>
+          ` : '<p class="tag-na">未能核實</p>'}
+        </div>
+
+        <div class="card">
+          <h2>🏛️ 次對決：最大重貨區對決（附不對稱防呆）</h2>
+          ${res.duelMax ? `
+            <p>最大熊區 <b class="mono">${res.duelMax.bear.low}–${res.duelMax.bear.high}</b>（佔比 ${res.duelMax.bear.share}%，距 ${fmt(res.duelMax.bear.distNear)} 點）<br/>
+               vs 最大牛區 <b class="mono">${res.duelMax.bull.low}–${res.duelMax.bull.high}</b>（佔比 ${res.duelMax.bull.share}%，距 ${fmt(res.duelMax.bull.distNear)} 點）</p>
+            <p>相對先達率：<span class="badge b-bear">熊區 ${res.duelMax.bearRel}%</span> vs <span class="badge b-bull">牛區 ${res.duelMax.bullRel}%</span></p>
+            ${res.duelMax.asymmetricWarning ? `<div class="notice">⚠️ <b>距離嚴重不對稱（相差 ${res.duelMax.distGap} 點）</b>：此比例主要反映兩邊距離懸殊，不可解讀為一面倒方向優勢，請以左側「實戰第一戰」為準。</div>` : ""}
+          ` : '<p class="tag-na">未能核實</p>'}
+        </div>
       </div>
 
       <div class="card">
-        <h2>未觸及街貨到達率與「完全食晒」預期（以日線現貨收市 ${fmt(s.close)} 計）</h2>
+        <h2>牛熊街貨分佈圖（口徑：${res.unitLabel}｜來源：${currentData.cbbc?.source || "未能核實"}）</h2>
+        ${res.processed.length ? res.processed.map(z => {
+          const w = Math.max(3, Math.round((z.qty / maxQty) * 100));
+          const col = z.touched ? "#64748b" : (z.type === "bear" ? "var(--bear)" : "var(--bull)");
+          const tag = z.touched ? " [已觸及·排除]" : "";
+          return `<div class="bar-row">
+            <div class="bar-label">${z.type === "bear" ? "🔴熊" : "🟢牛"} ${z.low}-${z.high}</div>
+            <div class="bar-track"><div class="bar-fill" style="width:${w}%;background:${col};"></div></div>
+            <div class="bar-val">${fmtInt(z.qty)} ${res.unitLabel} (${fmtChg(z.chg)})${tag}</div>
+          </div>`;
+        }).join("") : '<p class="tag-na">未載入街貨分佈數據。</p>'}
+      </div>
+
+      <div class="card">
+        <h2>未觸及街貨到達率（以日線現貨收市 ${fmt(s.close)} 計｜單位：${res.unitLabel}）</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>區間（已排除觸及區）</th><th class="num">街貨張數(增減)</th><th class="num">佔比</th><th class="num">近邊距離</th><th class="num">1日(基/吸)</th><th class="num">3日(基/吸)</th><th class="num">5日(基/吸)</th><th class="num">3日食晒 / 預期張數</th></tr></thead>
+          <thead><tr><th>區間（已排除觸及區）</th><th class="num">街貨量 (${res.unitLabel})</th><th class="num">當日增減</th><th class="num">佔比</th><th class="num">近邊距離</th><th class="num">1日(基/吸)</th><th class="num">3日(基/吸)</th><th class="num">5日(基/吸)</th></tr></thead>
           <tbody>
             ${res.allSpotActive.length ? res.allSpotActive.map(z => `<tr>
               <td><span class="badge ${z.type === "bear" ? "b-bear" : "b-bull"}">${z.type === "bear" ? "熊" : "牛"}</span> <span class="mono">${z.low}–${z.high}</span></td>
-              <td class="num">${fmtInt(z.qty)} (${z.chg >= 0 ? "+" : ""}${fmtInt(z.chg)})</td>
-              <td class="num">${z.share}%</td>
+              <td class="num">${fmtInt(z.qty)}</td>
+              <td class="num">${fmtChg(z.chg)}</td>
+              <td class="num"><b>${z.share}%</b></td>
               <td class="num">${fmt(z.distNear)} 點</td>
               <td class="num">${z.p1}% / <b>${z.p1Adj}%</b></td>
               <td class="num">${z.p3}% / <b>${z.p3Adj}%</b></td>
               <td class="num">${z.p5}% / <b>${z.p5Adj}%</b></td>
-              <td class="num">${z.pFull3}% / ${fmtInt(z.expSweep)}張</td>
             </tr>`).join("") : '<tr><td colspan="8" class="tag-na">未能核實</td></tr>'}
           </tbody>
         </table></div>
-      </div>
-
-      <div class="card">
-        <h2>牛熊最大持貨對決 & 綜合分 Top 5 預測（啟發式未回測）</h2>
-        <p>${res.duel ? `最大熊區（${res.maxBear.low}–${res.maxBear.high}，佔比 ${res.maxBear.share}%）vs 最大牛區（${res.maxBull.low}–${res.maxBull.high}，佔比 ${res.maxBull.share}%）→ 3日相對先達率：<b>熊區 ${res.duel.bearRel}%</b> vs <b>牛區 ${res.duel.bullRel}%</b>（距離與 ATR 為主因，佔比大不等於先到）。` : '<span class="tag-na">未能核實對決結果</span>'}</p>
       </div>
     `;
 
@@ -570,8 +615,8 @@ function renderAll() {
           <tbody>
             <tr><td>日市基差（期指日市 − 現貨收市）</td><td class="num">${res.basis != null ? (res.basis >= 0 ? "+" : "") + fmt(res.basis) + " 點 (" + res.basisPct + "%)" : fmt(null)}</td><td>近 5 日均基差 ${fmt(f.avgBasis5d)}｜近 20 日均基差 ${fmt(f.avgBasis20d)}</td></tr>
             <tr><td>當月期指 OI 及單日增減</td><td class="num">${fmtInt(f.oi)}（${f.oiChg != null ? (f.oiChg >= 0 ? "+" : "") + fmtInt(f.oiChg) : "未能核實"}）</td><td>${oiQuad}</td></tr>
-            <tr><td>成交量 vs 20 日均量</td><td class="num">${fmtInt(f.volume)} / ${fmtInt(f.vol20Avg)}（${volRatio}）</td><td>下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}（>30% 屬轉倉期需降權）</td></tr>
-            <tr><td>夜期收市 vs 日市收市（跳空壓力）</td><td class="num">${nightGap != null ? (nightGap >= 0 ? "+" : "") + fmt(nightGap) + " 點" : fmt(null)}</td><td>夜期獨立口徑，不改變日線狀態機判定</td></tr>
+            <tr><td>成交量 vs 20 日均量</td><td class="num">${fmtInt(f.volume)} / ${fmtInt(f.vol20Avg)}（${volRatio}）</td><td>下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}</td></tr>
+            <tr><td>夜期收市 vs 日市收市</td><td class="num">${nightGap != null ? (nightGap >= 0 ? "+" : "") + fmt(nightGap) + " 點" : fmt(null)}</td><td>夜期獨立口徑，不改變日線狀態機判定</td></tr>
           </tbody>
         </table></div>
       </div>
@@ -580,17 +625,15 @@ function renderAll() {
     // Tab 4: 現時口徑重算
     document.getElementById("t4").innerHTML = `
       <div class="card">
-        <h2>現時期指口徑重算（強制基差調整：等值現貨 = 即時期指 − 基差）</h2>
+        <h2>現時期指口徑重算（等值現貨 = 即時期指 − 基差）</h2>
         <div class="input-row">
-          <label class="field">輸入即時期指價
-            <input type="number" id="liveFutIn" step="1" value="${res.liveRef ?? ""}" />
-          </label>
+          <label class="field">輸入即時期指價<input type="number" id="liveFutIn" step="1" value="${res.liveRef ?? ""}" /></label>
           <button class="btn btn-primary" onclick="applyLiveFutures()">即時重算街貨距離</button>
           <button class="btn" onclick="toggleMissingBasis()">${simulateMissingBasis ? "✅ 恢復正常基差" : "🧪 模擬基差缺失防呆"}</button>
         </div>
         <p>日市基差：<b class="mono">${res.basis != null ? (res.basis >= 0 ? "+" : "") + fmt(res.basis) : "未能核實"}</b>　｜　主計算等值現貨：<b class="mono">${fmt(res.equivSpot)}</b></p>
         ${res.equivSpot == null
-          ? '<div class="notice">⛔ 基差缺失或即時期指未輸入：依 V4.3 規則，主計算強制標示「未能核實」，嚴禁用未調整期指距離冒充等值現貨距離。</div>'
+          ? '<div class="notice">⛔ 基差缺失或即時期指未輸入：主計算強制標示「未能核實」，嚴禁用未調整期指距離冒充。</div>'
           : `<div class="table-wrap"><table>
               <thead><tr><th>排名</th><th>未觸及區間（近邊）</th><th class="num">等值現貨距離（主計算）</th><th class="num">未調整期指距離（僅對照）</th><th class="num">3日到達(磁吸·啟發式)</th></tr></thead>
               <tbody>
@@ -609,24 +652,24 @@ function renderAll() {
       </div>
     `;
 
-    // Tab 5: 陷阱檢查＋缺口
+    // Tab 5: 陷阱檢查（修正單位檢查不再寫死 true！）
     const traps = [
-      ["五口徑嚴格隔離（現貨/日市/結算/夜期/CFD）", true],
-      ["街貨日期標註，無舊數據扮新", !!currentData.cbbcDataDate],
-      ["街貨單位一致性檢查（相對張數）", true],
-      ["已觸及牛熊區自動排除出排名與分母", true],
-      ["基差缺失時禁止以未調整距離冒充主計算", true],
-      ["所有街貨機率附帶「啟發式未回測」標註", true],
-      ["轉倉期（下月 OI 佔比）警示檢查", f.nextMonthOiRatio != null],
-      ["程式實算指標（無 AI 心算或估算）", ind.atr14 != null]
+      ["五口徑嚴格隔離（現貨/日市/結算/夜期/CFD）", true, "已分開標示"],
+      ["街貨日期標註，無舊數據扮新", !!currentData.cbbcDataDate, currentData.cbbcDataDate || "缺日期"],
+      ["街貨單位一致性（等值期指張數）", res.isFuturesEqUnit, res.isFuturesEqUnit ? "等值期指張數" : "❌ 非期指張數（現為萬股聚合，僅佔比有效）"],
+      ["雙軌對決防誇大（最近第一戰 vs 最大重貨）", true, res.duelMax?.asymmetricWarning ? "⚠️ 最大重貨對決距離不對稱，已警示" : "正常"],
+      ["已觸及牛熊區自動排除出排名與分母", true, "已套用低位/高位排除規則"],
+      ["基差缺失時禁止以未調整距離冒充主計算", true, "防呆開啟"],
+      ["五維評分公式透明且缺數拒評", true, "已公開公式，缺數標未能核實"],
+      ["轉倉期（下月 OI 佔比）警示檢查", f.nextMonthOiRatio != null, f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "缺 OI 數據"]
     ];
     document.getElementById("t5").innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <h2>V4.3 陷阱檢查清單</h2>
+          <h2>V4.3.3 陷阱檢查清單</h2>
           <div class="table-wrap"><table>
-            <thead><tr><th>檢查項目</th><th class="num">結果</th></tr></thead>
-            <tbody>${traps.map(([t, ok]) => `<tr><td>${t}</td><td class="num"><span class="badge ${ok ? "b-bull" : "b-warn"}">${ok ? "✅ 通過" : "⚠️ 缺數據/待核"}</span></td></tr>`).join("")}</tbody>
+            <thead><tr><th>檢查項目</th><th class="num">結果</th><th>說明</th></tr></thead>
+            <tbody>${traps.map(([t, ok, note]) => `<tr><td>${t}</td><td class="num"><span class="badge ${ok ? "b-bull" : "b-bear"}">${ok ? "✅ 通過" : "❌ 未通過/待核"}</span></td><td style="color:var(--muted)">${note}</td></tr>`).join("")}</tbody>
           </table></div>
         </div>
         <div class="card">
@@ -642,7 +685,7 @@ function renderAll() {
     const md = buildMarkdownReport(currentData, res);
     document.getElementById("t6").innerHTML = `
       <div class="card">
-        <h2>固定六部分 Markdown 審計報告（可一鍵複製俾另一 AI 交叉審查）</h2>
+        <h2>固定六部分 Markdown 審計報告</h2>
         <div style="display:flex;gap:8px;margin-bottom:10px;">
           <button class="btn btn-primary" onclick="copyReport()">📋 一鍵複製 Markdown</button>
           <button class="btn" onclick="downloadMarkdownReport()">⬇️ 下載 .md 檔案</button>
@@ -652,22 +695,19 @@ function renderAll() {
     `;
     document.getElementById("mdOut").textContent = md;
 
-    // Tab 7: 歷史回放／貼上券商數據
+    // Tab 7: 歷史回放／貼上數據
     document.getElementById("t7").innerHTML = `
       <div class="grid-2">
         <div class="card">
           <h2>GitHub 每日快照歷史回放</h2>
-          <p class="subtitle">當 GitHub Actions 每日自動運行後，會自動於 <code>data/index.json</code> 列出所有日期供回放校準（滿 20 個交易日方評估模型）。</p>
           <div class="input-row">
-            <select id="histSelect">${historyDates.length ? historyDates.map(d => `<option value="${d}">${d}</option>`).join("") : '<option value="">暫無雲端歷史檔（請先跑 GitHub Actions）</option>'}</select>
+            <select id="histSelect">${historyDates.length ? historyDates.map(d => `<option value="${d}">${d}</option>`).join("") : '<option value="">暫無雲端歷史檔</option>'}</select>
             <button class="btn" onclick="loadHistoryDate()">載入選定日期</button>
           </div>
         </div>
-
         <div class="card">
-          <h2>券商街貨表一鍵貼上解析（法興 / 瑞銀 / AASTOCKS）</h2>
-          <p class="subtitle">直接複製券商網頁街貨文字（每行含區間如 <code>22100-22199</code>、張數、增減）貼入下面，即刻重算。</p>
-          <textarea id="pasteBox" placeholder="範例格式：&#10;熊 22100-22199 510 +201&#10;牛 21500-21599 615 +140"></textarea>
+          <h2>券商街貨表一鍵貼上解析（中銀 / 法興 / 瑞銀「等值期指張數」）</h2>
+          <textarea id="pasteBox" placeholder="範例格式（等值期指張數）：&#10;熊 22100-22199 510 +201&#10;牛 21500-21599 615 +140"></textarea>
           <div style="display:flex;gap:8px;margin-top:8px;">
             <button class="btn" onclick="fillPasteExample()">📋 填入測試範例</button>
             <button class="btn btn-primary" onclick="parsePastedCBBC()">🚀 解析並即時重算</button>
@@ -682,38 +722,18 @@ function renderAll() {
   }
 }
 
-function applyLiveFutures() {
-  const v = parseFloat(document.getElementById("liveFutIn").value);
-  if (!Number.isNaN(v)) liveFuturesInput = v;
-  renderAll();
-}
-function toggleMissingBasis() {
-  simulateMissingBasis = !simulateMissingBasis;
-  renderAll();
-}
-function copyReport() {
-  const txt = document.getElementById("mdOut").textContent;
-  navigator.clipboard?.writeText(txt).then(() => alert("已複製六部分 Markdown 報告！"));
-}
+function applyLiveFutures() { const v = parseFloat(document.getElementById("liveFutIn").value); if (!Number.isNaN(v)) liveFuturesInput = v; renderAll(); }
+function toggleMissingBasis() { simulateMissingBasis = !simulateMissingBasis; renderAll(); }
+function copyReport() { navigator.clipboard?.writeText(document.getElementById("mdOut").textContent).then(() => alert("已複製六部分 Markdown 報告！")); }
 function downloadMarkdownReport() {
-  const res = analyzeData(currentData, liveFuturesInput, simulateMissingBasis);
-  const md = buildMarkdownReport(currentData, res);
-  const blob = new Blob([md], { type: "text/markdown;charset=utf-8" });
+  const md = buildMarkdownReport(currentData, analyzeData(currentData, liveFuturesInput, simulateMissingBasis));
   const a = document.createElement("a");
-  a.href = URL.createObjectURL(blob);
-  a.download = `V43_Audit_Report_${currentData.tradeDate}.md`;
+  a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
+  a.download = `V433_Audit_Report_${currentData.tradeDate}.md`;
   a.click();
 }
-function loadBenchmarkData() {
-  currentData = structuredClone(BENCHMARK_20261217);
-  liveFuturesInput = 22019.00;
-  simulateMissingBasis = false;
-  renderAll();
-}
-function fillPasteExample() {
-  document.getElementById("pasteBox").value =
-    "熊 22300-22399 480 +55\n熊 22200-22299 520 +110\n熊 22100-22199 610 +240\n牛 21600-21699 590 +130\n牛 21500-21599 720 +185";
-}
+function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; renderAll(); }
+function fillPasteExample() { document.getElementById("pasteBox").value = "熊 22300-22399 480 +55\n熊 22200-22299 520 +110\n熊 22100-22199 610 +240\n牛 21600-21699 590 +130\n牛 21500-21599 720 +185"; }
 function parsePastedCBBC() {
   const raw = document.getElementById("pasteBox").value || "";
   const zones = [];
@@ -725,13 +745,13 @@ function parsePastedCBBC() {
       if (t === "牛" || t === "bull") t = "bull";
       else if (t === "熊" || t === "bear") t = "bear";
       else t = (currentData.spot?.close && low > currentData.spot.close) ? "bear" : "bull";
-      zones.push({ type: t, low, high, qty: parseFloat(m[4]), chg: m[5] ? parseFloat(m[5]) : 0 });
+      zones.push({ type: t, low, high, qty: parseFloat(m[4]), chg: m[5] ? parseFloat(m[5]) : null });
     }
   });
-  if (!zones.length) { alert("未識別到有效街貨區間（例如 22100-22199 510 +201）"); return; }
+  if (!zones.length) { alert("未識別到有效街貨區間"); return; }
   currentData = structuredClone(currentData);
   currentData.mode = "manual_paste";
-  currentData.cbbc = { source: "用戶貼上券商街貨表", zones };
+  currentData.cbbc = { source: "用戶貼上券商街貨表（等值期指張數）", unitType: "futures_equivalent", unitLabel: "張(等值期指)", hasDailyChg: zones.some(z => z.chg != null), zones };
   currentData.cbbcDataDate = currentData.tradeDate;
   renderAll();
   document.querySelector('[data-tab="t2"]').click();
@@ -746,15 +766,12 @@ async function tryLoadGitHubData(manual = false) {
     liveFuturesInput = json.futures?.nightClose ?? json.futures?.dayClose ?? null;
     try {
       const idxR = await fetch("./data/index.json?t=" + Date.now());
-      if (idxR.ok) {
-        const idx = await idxR.json();
-        historyDates = idx.dates || [];
-      }
+      if (idxR.ok) historyDates = (await idxR.json()).dates || [];
     } catch (_) {}
     renderAll();
-    if (manual) alert("已成功載入 GitHub 最新自動採集數據：" + json.tradeDate);
+    if (manual) alert("已成功載入 GitHub 最新數據：" + json.tradeDate);
   } catch (e) {
-    if (manual) alert("暫時讀唔到 ./data/latest.json（請確認已放上 GitHub Pages 並運行過一次 Actions）。目前繼續顯示 2026-12-17 驗收基準。");
+    if (manual) alert("暫時讀唔到 ./data/latest.json，繼續顯示驗收基準。");
     renderAll();
   }
 }
@@ -767,12 +784,9 @@ async function loadHistoryDate() {
     if (!r.ok) throw new Error("HTTP " + r.status);
     currentData = await r.json();
     renderAll();
-  } catch (e) {
-    alert("載入歷史檔失敗：" + e.message);
-  }
+  } catch (e) { alert("載入歷史檔失敗：" + e.message); }
 }
 
-// Tab switching
 document.getElementById("tabBar").addEventListener("click", e => {
   const btn = e.target.closest(".tab-btn");
   if (!btn) return;
@@ -782,7 +796,6 @@ document.getElementById("tabBar").addEventListener("click", e => {
   document.getElementById(btn.dataset.tab).classList.add("active");
 });
 
-// 啟動時先自動嘗試讀取 GitHub ./data/latest.json，冇則顯示驗收基準
 tryLoadGitHubData(false);
 </script>
 </body>
