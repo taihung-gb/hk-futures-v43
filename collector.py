@@ -1,15 +1,14 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-港股期貨審查員 V4.5 — GitHub Actions 零缺口全量採集腳本
-針對最後 2 項缺口升級：
-1. 期指 20 日均量 & 5/20 日均基差：
-   首日自動向 HKEX 官方日報 (hsifYYMMDD.htm) 回補過去 20 個交易日成交量與結算價，
-   緩存至 data/hsif_vol_history.json（之後每日只需追加最新 1 日，無需重抓）。
-2. 牛熊證「對沖期指張數＋單日增減」：
-   - 依序嘗試：BOCI 中銀國際 (靜態/Playwright) -> UBS 瑞銀 (靜態/Playwright 自動確認免責彈窗)
-   - 解決純 requests 讀唔到前端 JavaScript 動態渲染圖表嘅問題
-   - 最後備援先降級至 etnet 萬股聚合（並如實標註口徑警示）
+港股期貨審查員 V4.6 — GitHub Actions 嚴格口徑審計採集腳本
+V4.6 核心修正（針對獨立審查挑錯）：
+1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
+   直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
+2. 強制「防舊扮新」日期核對閘門：
+   若南向數據日期 != 交易日 (tradeDate)，嚴格禁止代入資金評分，totalNetBil 強制設為 None，
+   誠實完整度扣除南向 6 分（絕不虛報 88/88），並強制寫入「未能核實清單」。
+3. 保留 V4.5 已驗證成功嘅 BOCI/UBS 對沖期指張數（Playwright）及 HKEX 20 日均量回補。
 """
 
 import json
@@ -267,10 +266,6 @@ def parse_hkex_hsif_report(text: str) -> Optional[Dict[str, Any]]:
 
 
 def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tuple[Dict[str, Any], Optional[Dict[str, Any]], List[str]]:
-    """
-    從 HKEX 官方日報回補最近 20 個交易日嘅當月合約成交量、結算價與 OI，
-    並緩存於 data/hsif_vol_history.json，避免日後重複請求。
-    """
     os.makedirs("data", exist_ok=True)
     cache_path = "data/hsif_vol_history.json"
     cache = {"records": {}, "missing": []}
@@ -292,7 +287,6 @@ def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tu
     except Exception:
         base_dt = datetime.now(HKT).replace(tzinfo=None)
 
-    # 計算目標日期列表（往回最多 38 個日曆日，足夠湊滿 20 個交易日）
     fetched_new = 0
     for delta in range(0, 38):
         dt = base_dt - timedelta(days=delta)
@@ -300,7 +294,6 @@ def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tu
             continue
         d_str = dt.strftime("%Y-%m-%d")
 
-        # 已有足夠 20 個交易日記錄，且最新一日已檢查過就停止回補
         valid_dates = sorted([k for k in records.keys() if k <= trade_date], reverse=True)
         if len(valid_dates) >= 20 and delta >= 2:
             break
@@ -323,14 +316,11 @@ def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tu
             else:
                 missing.add(d_str)
         elif err == "HTTP 404" and delta >= 2:
-            # 過去 2 日以前的 404 屬公眾假期，記錄後不再重複抓
             missing.add(d_str)
 
-        # 單次執行最多新抓 25 頁以控制耗時（首次 ~28 秒，之後每日只抓 1 頁）
         if fetched_new >= 25:
             break
 
-    # 保留最近 40 個交易日記錄
     sorted_keys = sorted(records.keys(), reverse=True)[:40]
     trimmed_records = {k: records[k] for k in sorted_keys}
     with open(cache_path, "w", encoding="utf-8") as f:
@@ -340,11 +330,9 @@ def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tu
     latest_date = valid_dates[0] if valid_dates else None
     latest_rec = trimmed_records[latest_date] if latest_date else None
 
-    # 計算 20 日均量（以 HKEX 官方 Combined Volume 計）
     vols = [trimmed_records[d]["combinedVolume"] for d in valid_dates[:20] if trimmed_records[d].get("combinedVolume")]
     vol20_avg = round(sum(vols) / len(vols)) if len(vols) >= 5 else None
 
-    # 計算近 5 / 20 日結算基差均值（官方結算價 - 同日現貨收市價）
     bases = []
     for d in valid_dates[:20]:
         settl = trimmed_records[d].get("settlement")
@@ -383,7 +371,6 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
     }
     sources_used = []
 
-    # 1. etnet 期指行情（日市收市、夜市收市、日市成交、GOI、NOI）
     et_url = "https://www.etnet.com.hk/www/tc/futures/index.php"
     tried.append(f"etnet 期指 ({et_url})")
     resp, _ = polite_get(et_url)
@@ -419,7 +406,6 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
         except Exception:
             pass
 
-    # 2. HKEX 官方日報 + 20 日均量自動回補
     hk_stats, latest_rec, hk_tried = backfill_hkex_history(trade_date, spot_by_date)
     tried.extend(hk_tried)
     if latest_rec:
@@ -444,14 +430,9 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
 
 
 # ==========================================
-# 三、牛熊證街貨分佈（BOCI 中銀國際 -> UBS 瑞銀，靜態失敗自動切 Playwright 渲染）
+# 三、牛熊證街貨分佈（BOCI 中銀國際 -> UBS 瑞銀 -> etnet 備援）
 # ==========================================
 def parse_boci_cbbc_text(text: str, spot_ref: Optional[float] = None) -> Tuple[List[Dict[str, Any]], Optional[str], Optional[str]]:
-    """
-    解析中銀國際 BOCI 恒指牛熊證街貨分佈圖：
-    22,400 - 22,499   收回價:22,400至22,499   街貨量(百萬份):546.13   街貨相對期指張數(張):1,083.04   1,083(274)
-    最後更新時間: 19/12/2026 23:05 #
-    """
     updated_at = None
     data_date = None
     m_upd = re.search(r"最後更新時間\s*[:：]\s*(\d{2})/(\d{2})/(\d{4})\s+(\d{2}:\d{2})", text)
@@ -495,7 +476,6 @@ def parse_boci_cbbc_text(text: str, spot_ref: Optional[float] = None) -> Tuple[L
         seen.add(key)
         zones.append({"type": ztype, "low": low, "high": high, "qty": qty, "chg": chg})
 
-    # 若精簡文字無「街貨相對期指張數(張)」字樣，用後備短格式：22,400 - 22,499 ... 1,083(274)
     if not zones:
         short_pat = re.compile(r"(\d{2},\d{3})\s*-\s*(\d{2},\d{3})\s+([\d,]+)\(([+-]?[\d,]+)\)")
         for m in short_pat.finditer(text):
@@ -573,7 +553,6 @@ def fetch_cbbc_zones(spot_ref: Optional[float] = None) -> Tuple[Optional[List[Di
         "dataDate": None,
     }
 
-    # 來源 1：中銀國際 BOCI（先試靜態 requests，失敗自動用 Playwright 瀏覽器渲染）
     boci_url = "https://www.bocifp.com/tc/cbbc/cbbc-hsi-os"
     tried.append(f"中銀國際 BOCI ({boci_url})")
     resp_boci, _ = polite_get(boci_url, max_retries=2)
@@ -591,7 +570,6 @@ def fetch_cbbc_zones(spot_ref: Optional[float] = None) -> Tuple[Optional[List[Di
             }
             return zones, meta, tried
 
-    # BOCI 動態渲染模式（Playwright）
     pw_boci_txt, pw_boci_err = fetch_rendered_text_playwright(boci_url, click_selectors=["text=同意", "text=確認", "text=接受"], wait_ms=4000)
     if pw_boci_txt:
         zones, upd, ddate = parse_boci_cbbc_text(pw_boci_txt, spot_ref)
@@ -608,7 +586,6 @@ def fetch_cbbc_zones(spot_ref: Optional[float] = None) -> Tuple[Optional[List[Di
     elif pw_boci_err:
         tried.append(f"BOCI Playwright 渲染失敗 ({pw_boci_err[:60]})")
 
-    # 來源 2：UBS 瑞銀（自動用 Playwright 確認免責彈窗並渲染圖表）
     ubs_url = "https://warrants.ubs.com/tc/cbbc/index-cbbc-outstanding"
     tried.append(f"UBS 瑞銀街貨分佈 ({ubs_url})")
     pw_ubs_txt, pw_ubs_err = fetch_rendered_text_playwright(
@@ -631,7 +608,6 @@ def fetch_cbbc_zones(spot_ref: Optional[float] = None) -> Tuple[Optional[List[Di
     elif pw_ubs_err:
         tried.append(f"UBS Playwright 渲染失敗 ({pw_ubs_err[:60]})")
 
-    # 來源 3（最後備援）：etnet 恒指牛熊證表（萬股聚合，如實標示非等值期指張數）
     et_cbbc_url = "https://www.etnet.com.hk/www/tc/warrants/search_cbbc_hsi.php"
     tried.append(f"etnet 恒指牛熊證表 ({et_cbbc_url})")
     resp, _ = polite_get(et_cbbc_url)
@@ -748,8 +724,89 @@ def fetch_breadth_etnet() -> Tuple[Dict[str, Any], List[str]]:
 
 
 # ==========================================
-# 五、南向資金（etnet 港股通 滬＋深 買入減賣出）
+# 五、南向資金（首選 HKEX 官方當日數據 data_tab_daily_YYYYMMDDe.js 港元口徑 ＋ 嚴格日期一致防呆）
 # ==========================================
+def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
+    """
+    解析 HKEX 官方每日 Stock Connect JS 數據檔 (data_tab_daily_YYYYMMDDe.js)。
+    格式通常為 `tabData = [ {...}, {...}, {...}, {...} ];`
+    其中 market == "SSE Southbound" 與 "SZSE Southbound" 包含 Buy Trade Value 與 Sell Trade Value（百萬港元）。
+    """
+    m = re.search(r"tabData\s*=\s*(\[.*\])", js_text, re.S)
+    if not m:
+        return None
+    raw_json = m.group(1).strip().rstrip(";")
+    try:
+        arr = json.loads(raw_json)
+    except Exception:
+        return None
+
+    sh_net_hkd_b = None
+    sz_net_hkd_b = None
+    found_date = None
+
+    for block in arr:
+        if not isinstance(block, dict):
+            continue
+        market = str(block.get("market", "")).upper()
+        if "SOUTHBOUND" not in market:
+            continue
+        if block.get("date"):
+            found_date = str(block.get("date"))[:10]
+
+        buy_mil = sell_mil = None
+        for tbl in block.get("content", []):
+            if tbl.get("style") != 1:
+                continue
+            tr_list = tbl.get("table", {}).get("tr", [])
+            # HKEX 表格結構：每一 row 是 {"td": [["..."]]}，其中第 2 行 Buy Trade Value、第 3 行 Sell Trade Value
+            # 同時檢查 schema 標籤以防列序變動
+            schema = tbl.get("table", {}).get("schema", [[]])
+            flat_vals = []
+            for r in tr_list:
+                tds = r.get("td", [])
+                if tds and isinstance(tds[0], list) and tds[0]:
+                    flat_vals.append(tds[0][0])
+                elif tds and isinstance(tds[0], str):
+                    flat_vals.append(tds[0])
+
+            # 嘗試按 schema 文字定位 Buy / Sell
+            labels = []
+            if schema and isinstance(schema[0], list):
+                labels = [str(x).lower() for x in schema[0]]
+            for idx, lbl in enumerate(labels):
+                if idx < len(flat_vals):
+                    if "buy trade value" in lbl and "buy + sell" not in lbl:
+                        buy_mil = parse_num(flat_vals[idx])
+                    elif "sell trade value" in lbl and "buy + sell" not in lbl:
+                        sell_mil = parse_num(flat_vals[idx])
+
+            # 若無文字標籤，HKEX 固定順序為：[0]=Buy+Sell, [1]=Buy Trade Value, [2]=Sell Trade Value
+            if buy_mil is None and sell_mil is None and len(flat_vals) >= 3:
+                v0 = parse_num(flat_vals[0])
+                v1 = parse_num(flat_vals[1])
+                v2 = parse_num(flat_vals[2])
+                if v0 is not None and v1 is not None and v2 is not None and abs((v1 + v2) - v0) <= max(5.0, v0 * 0.01):
+                    buy_mil, sell_mil = v1, v2
+
+        if buy_mil is not None and sell_mil is not None:
+            net_bil = round((buy_mil - sell_mil) / 100.0, 2)  # 百萬港元 / 100 = 億港元
+            if "SSE" in market or "SHANGHAI" in market:
+                sh_net_hkd_b = net_bil
+            elif "SZSE" in market or "SHENZHEN" in market:
+                sz_net_hkd_b = net_bil
+
+    if sh_net_hkd_b is not None and sz_net_hkd_b is not None:
+        return {
+            "date": found_date,
+            "shNetBil": sh_net_hkd_b,
+            "szNetBil": sz_net_hkd_b,
+            "totalNetBil": round(sh_net_hkd_b + sz_net_hkd_b, 2),
+            "currency": "億港元",
+        }
+    return None
+
+
 def parse_etnet_quota_latest(text: str) -> Optional[Dict[str, Any]]:
     m = re.search(
         r"(\d{2}/\d{2}/\d{4})\s+\S+\s+([\d,.]+)\s*億\s+[\d,]+\s+([\d,.]+)\s*億\s+[\d,]+\s+([\d,.]+)\s*億",
@@ -761,24 +818,56 @@ def parse_etnet_quota_latest(text: str) -> Optional[Dict[str, Any]]:
     iso_date = f"{d_parts[2]}-{d_parts[1]}-{d_parts[0]}"
     buy_b = float(m.group(2).replace(",", ""))
     sell_b = float(m.group(3).replace(",", ""))
-    total_b = float(m.group(4).replace(",", ""))
     return {
         "date": iso_date,
-        "buyBil": round(buy_b, 2),
-        "sellBil": round(sell_b, 2),
         "netBil": round(buy_b - sell_b, 2),
-        "totalBil": round(total_b, 2),
     }
 
 
-def fetch_southbound_etnet() -> Tuple[Dict[str, Any], List[str]]:
+def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]:
+    """
+    嚴格當日南向資金採集：
+    1. 首選 HKEX 官方當日 Stock Connect JS 檔 (港元口徑)
+    2. 次選 etnet 港股通額度 (人民幣口徑，但嚴格要求日期 == trade_date)
+    3. 若任何來源只有舊日數據（date != trade_date），嚴禁寫入 totalNetBil，必須標為 stale 並由系統列為「未能核實」！
+    """
+    tried: List[str] = []
+    out: Dict[str, Any] = {
+        "date": None,
+        "shNetBil": None,
+        "szNetBil": None,
+        "totalNetBil": None,
+        "currency": "億港元",
+        "isStale": False,
+        "staleNote": None,
+        "source": "未能核實",
+    }
+
+    # 來源 1：HKEX 官方當日 Stock Connect 統計檔（港元口徑）
+    yyyymmdd = trade_date.replace("-", "")
+    hkex_sc_url = f"https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_{yyyymmdd}e.js"
+    tried.append(f"HKEX 官方港股通當日統計 ({hkex_sc_url})")
+    resp_hk, _ = polite_get(hkex_sc_url, max_retries=2)
+    if resp_hk and "tabData" in resp_hk.text:
+        parsed = parse_hkex_stock_connect_js(resp_hk.text)
+        if parsed and (parsed["date"] in (None, trade_date)):
+            out = {
+                "date": trade_date,
+                "shNetBil": parsed["shNetBil"],
+                "szNetBil": parsed["szNetBil"],
+                "totalNetBil": parsed["totalNetBil"],
+                "currency": "億港元",
+                "isStale": False,
+                "staleNote": None,
+                "source": f"HKEX 官方港股通日報（滬+深買入減賣出，{trade_date} 億港元）",
+            }
+            return out, tried
+
+    # 來源 2：etnet 港股通額度（僅在日期嚴格等於 trade_date 時採納）
     sh_url = "https://www.etnet.com.hk/www/tc/ashares/quota.php?market=sh&type=southbound"
     sz_url = "https://www.etnet.com.hk/www/tc/ashares/quota.php?market=sz&type=southbound"
-    tried = [f"etnet 港股通-滬 ({sh_url})", f"etnet 港股通-深 ({sz_url})"]
-    out = {
-        "date": None, "shNetBil": None, "szNetBil": None, "totalNetBil": None,
-        "currency": "RMB(億元)", "source": "未能核實"
-    }
+    tried.append(f"etnet 港股通-滬 ({sh_url})")
+    tried.append(f"etnet 港股通-深 ({sz_url})")
 
     sh_data = sz_data = None
     resp_sh, _ = polite_get(sh_url)
@@ -794,23 +883,25 @@ def fetch_southbound_etnet() -> Tuple[Dict[str, Any], List[str]]:
         sz_data = parse_etnet_quota_latest(BeautifulSoup(resp_sz.text, "lxml").get_text(" ", strip=True))
 
     if sh_data and sz_data and sh_data["date"] == sz_data["date"]:
-        out = {
-            "date": sh_data["date"],
-            "shNetBil": sh_data["netBil"],
-            "szNetBil": sz_data["netBil"],
-            "totalNetBil": round(sh_data["netBil"] + sz_data["netBil"], 2),
-            "currency": "人民幣億元",
-            "source": f"etnet 港股通額度(滬+深買入減賣出，數據日 {sh_data['date']})",
-        }
-    elif sh_data:
-        out = {
-            "date": sh_data["date"],
-            "shNetBil": sh_data["netBil"],
-            "szNetBil": None,
-            "totalNetBil": None,
-            "currency": "人民幣億元",
-            "source": f"etnet 僅取得港股通-滬 ({sh_data['date']})，深港通未能核實",
-        }
+        if sh_data["date"] == trade_date:
+            out = {
+                "date": sh_data["date"],
+                "shNetBil": sh_data["netBil"],
+                "szNetBil": sz_data["netBil"],
+                "totalNetBil": round(sh_data["netBil"] + sz_data["netBil"], 2),
+                "currency": "億人民幣",
+                "isStale": False,
+                "staleNote": None,
+                "source": f"etnet 港股通額度（滬+深，{sh_data['date']} 億人民幣）",
+            }
+        else:
+            # 嚴格防舊扮新：抓到舊數就拒絕代入 totalNetBil！
+            stale_sum = round(sh_data["netBil"] + sz_data["netBil"], 2)
+            out["date"] = sh_data["date"]
+            out["isStale"] = True
+            out["staleNote"] = f"etnet 僅更新至 {sh_data['date']}（{stale_sum:+.2f}億人民幣），非交易日 {trade_date} 數據，依防舊扮新規則拒用"
+            out["source"] = "未能核實（當日數據未更新）"
+
     return out, tried
 
 
@@ -878,7 +969,8 @@ def calc_indicators(ohlcv: List[Dict[str, Any]]) -> Dict[str, Optional[float]]:
     }
 
 
-def calc_honest_completeness(spot: Dict, ind: Dict, fut: Dict, cbbc_zones: Optional[List], cbbc_meta: Dict, breadth: Dict, sb: Dict) -> Dict[str, Any]:
+def calc_honest_completeness(trade_date: str, spot: Dict, ind: Dict, fut: Dict, cbbc_zones: Optional[List], cbbc_meta: Dict, breadth: Dict, sb: Dict) -> Dict[str, Any]:
+    """嚴格逐項實計完整度（88 項）：任何日期不符嘅舊數據一律計 0 分，絕不虛報 88/88。"""
     breakdown = {
         "spot_ohlcv": 0,   # max 16
         "indicators": 0,   # max 12
@@ -916,10 +1008,10 @@ def calc_honest_completeness(spot: Dict, ind: Dict, fut: Dict, cbbc_zones: Optio
 
     if breadth.get("up") is not None and breadth.get("down") is not None:
         breakdown["breadth"] = 6
-    if sb.get("totalNetBil") is not None:
+
+    # 南向資金必須日期等於 trade_date 且非 stale 先俾 6 分！
+    if sb.get("totalNetBil") is not None and not sb.get("isStale") and sb.get("date") == trade_date:
         breakdown["southbound"] = 6
-    elif sb.get("shNetBil") is not None:
-        breakdown["southbound"] = 3
 
     return {"verified": sum(breakdown.values()), "total": 88, "breakdown": breakdown}
 
@@ -970,14 +1062,15 @@ def main() -> None:
     if breadth["up"] is None:
         unverified.append({"item": "港股市寬（升跌家數）", "tried": breadth_tried, "reason": "未能核實"})
 
-    southbound, sb_tried = fetch_southbound_etnet()
-    if southbound["totalNetBil"] is None:
-        unverified.append({"item": "南向資金（港股通滬+深合計淨流入）", "tried": sb_tried, "reason": "部分或全部未能核實"})
+    southbound, sb_tried = fetch_southbound_strict(trade_date)
+    if southbound["totalNetBil"] is None or southbound.get("isStale") or southbound.get("date") != trade_date:
+        reason = southbound.get("staleNote") or f"未能取得 {trade_date} 當日港股通淨買賣數據"
+        unverified.append({"item": f"南向資金（{trade_date} 當日淨流入）", "tried": sb_tried, "reason": reason})
 
-    completeness = calc_honest_completeness(spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
+    completeness = calc_honest_completeness(trade_date, spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
 
     snapshot = {
-        "schemaVersion": "V4.5",
+        "schemaVersion": "V4.6",
         "mode": "github_auto",
         "tradeDate": trade_date,
         "collectedAt": collected_at,
@@ -1014,11 +1107,10 @@ def main() -> None:
         json.dump({"updatedAt": collected_at, "dates": dates}, f, ensure_ascii=False, indent=2)
 
     print(
-        f"[V4.5 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
-        f"| 20日均量={futures['vol20Avg']}({futures['volSampleDays']}日) "
+        f"[V4.6 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
         f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區) "
-        f"| 市寬={breadth['up']}/{breadth['down']} | 南向={southbound['totalNetBil']}億 "
-        f"| 誠實完整度 {completeness['verified']}/88"
+        f"| 南向={southbound['totalNetBil']} {southbound['currency']} (date={southbound['date']}, stale={southbound['isStale']}) "
+        f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項"
     )
 
 
