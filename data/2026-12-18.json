@@ -1,8 +1,8 @@
 {
-  "schemaVersion": "V4.5",
+  "schemaVersion": "V4.6",
   "mode": "github_auto",
   "tradeDate": "2026-12-18",
-  "collectedAt": "2026-12-21 04:45 HKT",
+  "collectedAt": "2026-12-21 04:56 HKT",
   "cbbcDataDate": "2026-12-18",
   "cbbcUpdatedAt": "2026-12-20 23:03 HKT",
   "completeness": {
@@ -58,12 +58,14 @@
     "source": "etnet 行業升跌一覽 (31行業加總)"
   },
   "southbound": {
-    "date": "2026-12-17",
-    "shNetBil": 32.45,
-    "szNetBil": -10.09,
-    "totalNetBil": 22.36,
-    "currency": "人民幣億元",
-    "source": "etnet 港股通額度(滬+深買入減賣出，數據日 2026-12-17)"
+    "date": "2026-12-18",
+    "shNetBil": -63.08,
+    "szNetBil": -63.41,
+    "totalNetBil": -126.49,
+    "currency": "億港元",
+    "isStale": false,
+    "staleNote": null,
+    "source": "HKEX 官方港股通日報（滬+深買入減賣出，2026-12-18 億港元）"
   },
   "ohlcv": [
     {
