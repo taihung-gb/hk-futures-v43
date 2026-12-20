@@ -2,7 +2,7 @@
 # -*- coding: utf-8 -*-
 """
 港股期貨審查員 V4.7 — GitHub Actions 嚴格口徑審計採集腳本
-V4.6 核心修正（針對獨立審查挑錯）：
+V4.7 定版核心修正（針對獨立審查挑錯）：
 1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
    直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
 2. 強制「防舊扮新」日期核對閘門：
@@ -726,11 +726,40 @@ def fetch_breadth_etnet() -> Tuple[Dict[str, Any], List[str]]:
 # ==========================================
 # 五、南向資金（首選 HKEX 官方當日數據 data_tab_daily_YYYYMMDDe.js 港元口徑 ＋ 嚴格日期一致防呆）
 # ==========================================
+# 港交所主流 ETF 代號區間及關鍵詞（用於 HKEX 十大活躍港股通精確識別 ETF，避免誤傷普通正股）
+ETF_NAME_KEYWORDS = (
+    "ETF", "TRACKER", "CSOP", "ISHARES", "CHINAAMC", "PREMIA", "GLOBAL X",
+    "BOSERA", "E FUND", "SAMSUNG", "VALUE PARTNERS", "HANG SENG H", "HSCEI",
+    "盈富", "南方", "華夏", "安碩", "恒生中國企業", "恒生科技", "三星", "博時", "易方達"
+)
+
+
+def is_hk_etf(code_str: str, name_str: str) -> bool:
+    digits = re.sub(r"\D", "", str(code_str or ""))
+    if digits:
+        code = int(digits)
+        # HKEX ETF 專屬號碼段：2800-2849, 3000-3199, 3400-3499, 9000-9199, 9800-9849, 82800-83199
+        if (
+            (2800 <= code <= 2849)
+            or (3000 <= code <= 3199)
+            or (3400 <= code <= 3499)
+            or (9000 <= code <= 9199)
+            or (9800 <= code <= 9849)
+            or (82800 <= code <= 83199)
+        ):
+            return True
+    upper_name = str(name_str or "").upper()
+    return any(kw in upper_name for kw in ETF_NAME_KEYWORDS)
+
+
 def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
     """
     解析 HKEX 官方每日 Stock Connect JS 數據檔 (data_tab_daily_YYYYMMDDe.js)。
-    格式通常為 `tabData = [ {...}, {...}, {...}, {...} ];`
-    其中 market == "SSE Southbound" 與 "SZSE Southbound" 包含 Buy Trade Value 與 Sell Trade Value（百萬港元）。
+    1. style==1：抽出 SSE Southbound 與 SZSE Southbound 總買入／總賣出（百萬港元）-> totalNetBil（億港元）
+    2. style==2：抽出十大活躍港股通（滬／深分開統計、互不重疊），識別 ETF 並計算：
+       - etfNetBil（十大活躍 ETF 合計淨買賣，億港元）
+       - nonEtfNetBil = totalNetBil - etfNetBil（非 ETF 淨買賣，億港元）
+       - effectiveNetBil = nonEtfNetBil * 1.0 + etfNetBil * 0.20（分解口徑有效淨流入，億港元）
     """
     m = re.search(r"tabData\s*=\s*(\[.*\])", js_text, re.S)
     if not m:
@@ -744,6 +773,8 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
     sh_net_hkd_b = None
     sz_net_hkd_b = None
     found_date = None
+    top10_channels_parsed = 0
+    etf_items: List[Dict[str, Any]] = []
 
     for block in arr:
         if not isinstance(block, dict):
@@ -751,57 +782,94 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
         market = str(block.get("market", "")).upper()
         if "SOUTHBOUND" not in market:
             continue
+        channel = "SSE" if ("SSE" in market or "SHANGHAI" in market) else ("SZSE" if ("SZSE" in market or "SHENZHEN" in market) else market)
         if block.get("date"):
             found_date = str(block.get("date"))[:10]
 
         buy_mil = sell_mil = None
         for tbl in block.get("content", []):
-            if tbl.get("style") != 1:
-                continue
-            tr_list = tbl.get("table", {}).get("tr", [])
-            # HKEX 表格結構：每一 row 是 {"td": [["..."]]}，其中第 2 行 Buy Trade Value、第 3 行 Sell Trade Value
-            # 同時檢查 schema 標籤以防列序變動
-            schema = tbl.get("table", {}).get("schema", [[]])
-            flat_vals = []
-            for r in tr_list:
-                tds = r.get("td", [])
-                if tds and isinstance(tds[0], list) and tds[0]:
-                    flat_vals.append(tds[0][0])
-                elif tds and isinstance(tds[0], str):
-                    flat_vals.append(tds[0])
+            style = tbl.get("style")
+            table_obj = tbl.get("table", {})
+            tr_list = table_obj.get("tr", [])
+            schema = table_obj.get("schema", [[]])
 
-            # 嘗試按 schema 文字定位 Buy / Sell
-            labels = []
-            if schema and isinstance(schema[0], list):
-                labels = [str(x).lower() for x in schema[0]]
-            for idx, lbl in enumerate(labels):
-                if idx < len(flat_vals):
-                    if "buy trade value" in lbl and "buy + sell" not in lbl:
-                        buy_mil = parse_num(flat_vals[idx])
-                    elif "sell trade value" in lbl and "buy + sell" not in lbl:
-                        sell_mil = parse_num(flat_vals[idx])
+            if style == 1:
+                flat_vals = []
+                for r in tr_list:
+                    tds = r.get("td", [])
+                    if tds and isinstance(tds[0], list) and tds[0]:
+                        flat_vals.append(tds[0][0])
+                    elif tds and isinstance(tds[0], str):
+                        flat_vals.append(tds[0])
 
-            # 若無文字標籤，HKEX 固定順序為：[0]=Buy+Sell, [1]=Buy Trade Value, [2]=Sell Trade Value
-            if buy_mil is None and sell_mil is None and len(flat_vals) >= 3:
-                v0 = parse_num(flat_vals[0])
-                v1 = parse_num(flat_vals[1])
-                v2 = parse_num(flat_vals[2])
-                if v0 is not None and v1 is not None and v2 is not None and abs((v1 + v2) - v0) <= max(5.0, v0 * 0.01):
-                    buy_mil, sell_mil = v1, v2
+                labels = [str(x).lower() for x in schema[0]] if (schema and isinstance(schema[0], list)) else []
+                for idx, lbl in enumerate(labels):
+                    if idx < len(flat_vals):
+                        if "buy trade value" in lbl and "buy + sell" not in lbl:
+                            buy_mil = parse_num(flat_vals[idx])
+                        elif "sell trade value" in lbl and "buy + sell" not in lbl:
+                            sell_mil = parse_num(flat_vals[idx])
+
+                if buy_mil is None and sell_mil is None and len(flat_vals) >= 3:
+                    v0 = parse_num(flat_vals[0])
+                    v1 = parse_num(flat_vals[1])
+                    v2 = parse_num(flat_vals[2])
+                    if v0 is not None and v1 is not None and v2 is not None and abs((v1 + v2) - v0) <= max(5.0, v0 * 0.01):
+                        buy_mil, sell_mil = v1, v2
+
+            elif style == 2:
+                # 十大活躍港股通：欄位順序通常為 [Rank, Stock Code, Stock Name, Buy Turnover(HKD), Sell Turnover(HKD), Total Turnover(HKD)]
+                parsed_rows_this_channel = 0
+                for r in tr_list:
+                    tds = r.get("td", [])
+                    if not tds:
+                        continue
+                    row_cells = tds[0] if (isinstance(tds[0], list)) else tds
+                    if not isinstance(row_cells, list) or len(row_cells) < 5:
+                        continue
+                    code_raw = str(row_cells[1]).strip()
+                    name_raw = str(row_cells[2]).strip()
+                    buy_hkd = parse_num(row_cells[3])
+                    sell_hkd = parse_num(row_cells[4])
+                    if buy_hkd is None or sell_hkd is None:
+                        continue
+                    parsed_rows_this_channel += 1
+                    if is_hk_etf(code_raw, name_raw):
+                        net_bil = round((buy_hkd - sell_hkd) / 1e8, 2)
+                        etf_items.append({
+                            "channel": channel,
+                            "code": code_raw.zfill(5) if code_raw.isdigit() else code_raw,
+                            "name": name_raw,
+                            "buyBil": round(buy_hkd / 1e8, 2),
+                            "sellBil": round(sell_hkd / 1e8, 2),
+                            "netBil": net_bil,
+                        })
+                if parsed_rows_this_channel >= 1:
+                    top10_channels_parsed += 1
 
         if buy_mil is not None and sell_mil is not None:
             net_bil = round((buy_mil - sell_mil) / 100.0, 2)  # 百萬港元 / 100 = 億港元
-            if "SSE" in market or "SHANGHAI" in market:
+            if channel == "SSE":
                 sh_net_hkd_b = net_bil
-            elif "SZSE" in market or "SHENZHEN" in market:
+            elif channel == "SZSE":
                 sz_net_hkd_b = net_bil
 
     if sh_net_hkd_b is not None and sz_net_hkd_b is not None:
+        total_net = round(sh_net_hkd_b + sz_net_hkd_b, 2)
+        breakdown_ok = top10_channels_parsed >= 2
+        etf_net = round(sum(x["netBil"] for x in etf_items), 2) if breakdown_ok else None
+        non_etf_net = round(total_net - etf_net, 2) if (breakdown_ok and etf_net is not None) else None
+        effective_net = round(non_etf_net + etf_net * 0.20, 2) if (breakdown_ok and etf_net is not None and non_etf_net is not None) else None
         return {
             "date": found_date,
             "shNetBil": sh_net_hkd_b,
             "szNetBil": sz_net_hkd_b,
-            "totalNetBil": round(sh_net_hkd_b + sz_net_hkd_b, 2),
+            "totalNetBil": total_net,
+            "etfBreakdownAvailable": breakdown_ok,
+            "etfNetBil": etf_net,
+            "nonEtfNetBil": non_etf_net,
+            "effectiveNetBil": effective_net,
+            "etfItems": etf_items,
             "currency": "億港元",
         }
     return None
@@ -826,10 +894,10 @@ def parse_etnet_quota_latest(text: str) -> Optional[Dict[str, Any]]:
 
 def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]:
     """
-    嚴格當日南向資金採集：
-    1. 首選 HKEX 官方當日 Stock Connect JS 檔 (港元口徑)
-    2. 次選 etnet 港股通額度 (人民幣口徑，但嚴格要求日期 == trade_date)
-    3. 若任何來源只有舊日數據（date != trade_date），嚴禁寫入 totalNetBil，必須標為 stale 並由系統列為「未能核實」！
+    嚴格當日南向資金採集（V4.7 定版：支援非 ETF 100% + ETF 20% 分解口徑）：
+    1. 首選 HKEX 官方當日 Stock Connect JS 檔 (港元口徑 + 十大活躍 ETF 分解)
+    2. 次選 etnet 港股通額度 (人民幣口徑，嚴格要求日期 == trade_date，無 ETF 明細則標 etfBreakdownAvailable=False)
+    3. 若只有舊日數據（date != trade_date），嚴禁寫入 totalNetBil，必須標為 stale 並記入未能核實。
     """
     tried: List[str] = []
     out: Dict[str, Any] = {
@@ -837,13 +905,17 @@ def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]
         "shNetBil": None,
         "szNetBil": None,
         "totalNetBil": None,
+        "etfBreakdownAvailable": False,
+        "etfNetBil": None,
+        "nonEtfNetBil": None,
+        "effectiveNetBil": None,
+        "etfItems": [],
         "currency": "億港元",
         "isStale": False,
         "staleNote": None,
         "source": "未能核實",
     }
 
-    # 來源 1：HKEX 官方當日 Stock Connect 統計檔（港元口徑）
     yyyymmdd = trade_date.replace("-", "")
     hkex_sc_url = f"https://www.hkex.com.hk/eng/csm/DailyStat/data_tab_daily_{yyyymmdd}e.js"
     tried.append(f"HKEX 官方港股通當日統計 ({hkex_sc_url})")
@@ -856,14 +928,18 @@ def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]
                 "shNetBil": parsed["shNetBil"],
                 "szNetBil": parsed["szNetBil"],
                 "totalNetBil": parsed["totalNetBil"],
+                "etfBreakdownAvailable": parsed["etfBreakdownAvailable"],
+                "etfNetBil": parsed["etfNetBil"],
+                "nonEtfNetBil": parsed["nonEtfNetBil"],
+                "effectiveNetBil": parsed["effectiveNetBil"],
+                "etfItems": parsed["etfItems"],
                 "currency": "億港元",
                 "isStale": False,
                 "staleNote": None,
-                "source": f"HKEX 官方港股通日報（滬+深買入減賣出，{trade_date} 億港元）",
+                "source": f"HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，{trade_date} 億港元）",
             }
             return out, tried
 
-    # 來源 2：etnet 港股通額度（僅在日期嚴格等於 trade_date 時採納）
     sh_url = "https://www.etnet.com.hk/www/tc/ashares/quota.php?market=sh&type=southbound"
     sz_url = "https://www.etnet.com.hk/www/tc/ashares/quota.php?market=sz&type=southbound"
     tried.append(f"etnet 港股通-滬 ({sh_url})")
@@ -889,13 +965,17 @@ def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]
                 "shNetBil": sh_data["netBil"],
                 "szNetBil": sz_data["netBil"],
                 "totalNetBil": round(sh_data["netBil"] + sz_data["netBil"], 2),
+                "etfBreakdownAvailable": False,
+                "etfNetBil": None,
+                "nonEtfNetBil": None,
+                "effectiveNetBil": None,
+                "etfItems": [],
                 "currency": "億人民幣",
                 "isStale": False,
                 "staleNote": None,
-                "source": f"etnet 港股通額度（滬+深，{sh_data['date']} 億人民幣）",
+                "source": f"etnet 港股通額度（滬+深總額，無 ETF 分解明細，{sh_data['date']} 億人民幣）",
             }
         else:
-            # 嚴格防舊扮新：抓到舊數就拒絕代入 totalNetBil！
             stale_sum = round(sh_data["netBil"] + sz_data["netBil"], 2)
             out["date"] = sh_data["date"]
             out["isStale"] = True
@@ -1046,7 +1126,7 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
             "isEventDay": True,
             "eventType": "index_rebalance",
             "eventLabel": "指數換馬日（富時／標普季度調整＋四巫日）",
-            "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，資金分與量能自動降級處理。",
+            "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，僅作事件日扭曲標註（資金分改採非ETF 100%＋ETF 20% 分解口徑，絕不疊加乘 0.5 重複打折）。",
         }
 
     # 2. 3/6/9/12 月第一個星期五（1~7 號之間嘅星期五）：恒指季度檢討換馬
@@ -1055,7 +1135,7 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
             "isEventDay": True,
             "eventType": "hsi_rebalance",
             "eventLabel": "恒指季度換馬參考日（首個星期五）",
-            "note": "恒指／國指／科指季度成分股及權重調整生效前收市競價，成交與南向流易受換倉扭曲，資金分降級處理。",
+            "note": "恒指／國指／科指季度成分股及權重調整生效前收市競價，成交與南向流易受換倉扭曲，僅作事件日扭曲標註（資金分採非ETF 100%＋ETF 20% 分解口徑，不疊加乘 0.5）。",
         }
 
     # 3. 2/5/8/11 月最後一個工作日：MSCI 換馬日
@@ -1068,7 +1148,7 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
                 "isEventDay": True,
                 "eventType": "msci_rebalance",
                 "eventLabel": "MSCI 指數換馬日（月末最後交易日）",
-                "note": "MSCI 指數權重調整收市競價易導致成交激增及南向資金失真，資金分與量能自動降級處理。",
+                "note": "MSCI 指數權重調整收市競價易導致成交激增及南向資金失真，僅作事件日扭曲標註（資金分改採非ETF 100%＋ETF 20% 分解口徑，絕不疊加乘 0.5 重複打折）。",
             }
 
     return out
@@ -1124,12 +1204,18 @@ def main() -> None:
     if southbound["totalNetBil"] is None or southbound.get("isStale") or southbound.get("date") != trade_date:
         reason = southbound.get("staleNote") or f"未能取得 {trade_date} 當日港股通淨買賣數據"
         unverified.append({"item": f"南向資金（{trade_date} 當日淨流入）", "tried": sb_tried, "reason": reason})
+    elif not southbound.get("etfBreakdownAvailable"):
+        unverified.append({
+            "item": f"南向資金 ETF／非 ETF 分解明細（{trade_date}）",
+            "tried": sb_tried,
+            "reason": "僅取得總額，未能取得十大活躍 ETF 買賣明細，資金分暫僅能以原始總額對照",
+        })
 
     event_day = detect_event_day(trade_date)
     completeness = calc_honest_completeness(trade_date, spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
 
     snapshot = {
-        "schemaVersion": "V4.7",
+        "schemaVersion": "V4.7-Final",
         "eventDay": event_day,
         "mode": "github_auto",
         "tradeDate": trade_date,
@@ -1167,7 +1253,7 @@ def main() -> None:
         json.dump({"updatedAt": collected_at, "dates": dates}, f, ensure_ascii=False, indent=2)
 
     print(
-        f"[V4.7 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
+        f"[V4.7-Final Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
         f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區) "
         f"| 南向={southbound['totalNetBil']} {southbound['currency']} (date={southbound['date']}, stale={southbound['isStale']}) "
         f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項"
