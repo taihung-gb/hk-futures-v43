@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-港股期貨審查員 V4.6 — GitHub Actions 嚴格口徑審計採集腳本
+港股期貨審查員 V4.7 — GitHub Actions 嚴格口徑審計採集腳本
 V4.6 核心修正（針對獨立審查挑錯）：
 1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
    直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
@@ -1016,6 +1016,64 @@ def calc_honest_completeness(trade_date: str, spot: Dict, ind: Dict, fut: Dict, 
     return {"verified": sum(breakdown.values()), "total": 88, "breakdown": breakdown}
 
 
+
+# ==========================================
+# 七、事件日自動偵測（指數換馬日／四巫日／MSCI／期指結算警示）
+# ==========================================
+def detect_event_day(trade_date: str) -> Dict[str, Any]:
+    """
+    依確定性日曆規則偵測指數換馬日（絕不猜測新聞，僅標註明確制度性換馬日）：
+    - 3/6/9/12 月第三個星期五：富時羅素 (FTSE) / 標普季度換馬日 ＋ 美股四巫日
+    - 3/6/9/12 月第一個星期五：恒指公司 (HSI) 季度檢討換馬參考日
+    - 2/5/8/11 月最後一個工作日：MSCI 季度／半年度指數換馬日
+    """
+    out = {
+        "isEventDay": False,
+        "eventType": "normal",
+        "eventLabel": "普通交易日",
+        "note": None,
+    }
+    try:
+        dt = datetime.strptime(trade_date, "%Y-%m-%d")
+    except Exception:
+        return out
+
+    m, d, wd = dt.month, dt.day, dt.weekday()  # wd: 0=Mon ... 4=Fri
+
+    # 1. 3/6/9/12 月第三個星期五（15~21 號之間嘅星期五）：FTSE / S&P 季度換馬 + 四巫日
+    if m in (3, 6, 9, 12) and wd == 4 and 15 <= d <= 21:
+        return {
+            "isEventDay": True,
+            "eventType": "index_rebalance",
+            "eventLabel": "指數換馬日（富時／標普季度調整＋四巫日）",
+            "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，資金分與量能自動降級處理。",
+        }
+
+    # 2. 3/6/9/12 月第一個星期五（1~7 號之間嘅星期五）：恒指季度檢討換馬
+    if m in (3, 6, 9, 12) and wd == 4 and 1 <= d <= 7:
+        return {
+            "isEventDay": True,
+            "eventType": "hsi_rebalance",
+            "eventLabel": "恒指季度換馬參考日（首個星期五）",
+            "note": "恒指／國指／科指季度成分股及權重調整生效前收市競價，成交與南向流易受換倉扭曲，資金分降級處理。",
+        }
+
+    # 3. 2/5/8/11 月最後一個工作日：MSCI 換馬日
+    if m in (2, 5, 8, 11) and wd < 5:
+        nxt = dt + timedelta(days=1)
+        while nxt.weekday() >= 5:
+            nxt += timedelta(days=1)
+        if nxt.month != m:
+            return {
+                "isEventDay": True,
+                "eventType": "msci_rebalance",
+                "eventLabel": "MSCI 指數換馬日（月末最後交易日）",
+                "note": "MSCI 指數權重調整收市競價易導致成交激增及南向資金失真，資金分與量能自動降級處理。",
+            }
+
+    return out
+
+
 def main() -> None:
     now_hkt = datetime.now(HKT)
     collected_at = now_hkt.strftime("%Y-%m-%d %H:%M HKT")
@@ -1067,10 +1125,12 @@ def main() -> None:
         reason = southbound.get("staleNote") or f"未能取得 {trade_date} 當日港股通淨買賣數據"
         unverified.append({"item": f"南向資金（{trade_date} 當日淨流入）", "tried": sb_tried, "reason": reason})
 
+    event_day = detect_event_day(trade_date)
     completeness = calc_honest_completeness(trade_date, spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
 
     snapshot = {
-        "schemaVersion": "V4.6",
+        "schemaVersion": "V4.7",
+        "eventDay": event_day,
         "mode": "github_auto",
         "tradeDate": trade_date,
         "collectedAt": collected_at,
@@ -1107,7 +1167,7 @@ def main() -> None:
         json.dump({"updatedAt": collected_at, "dates": dates}, f, ensure_ascii=False, indent=2)
 
     print(
-        f"[V4.6 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
+        f"[V4.7 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
         f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區) "
         f"| 南向={southbound['totalNetBil']} {southbound['currency']} (date={southbound['date']}, stale={southbound['isStale']}) "
         f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項"
