@@ -1,13 +1,17 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-港股期貨審查員 V4.3 — GitHub Actions 自動採集腳本 (V4.3.2 多源備援升級版)
-修正重點：
-1. 解決 Yahoo Finance 原始網址被 GitHub 機房 IP 限流 (HTTP 429) 問題：
-   恒指現貨日線改用 4 層備援：yfinance (^HSI) -> 騰訊財經 (hkHSI) -> 新浪財經 -> etnet 恒指頁。
-2. 善用已實測對 GitHub 開放嘅 etnet 經濟通：
-   同步解析恒指期貨行情（日市／夜期／成交／OI）及恒指牛熊證表聚合分佈。
-3. 嚴格遵守 V4.3 最高原則：絕不估算、絕不編造、口徑嚴格隔離、禮貌抓取（間隔 >= 1.2s）。
+港股期貨審查員 V4.3.3 — GitHub Actions 自動採集腳本
+修正重點（回應獨立審查挑錯）：
+1. 街貨單位透明化：etnet 聚合輸出明確標示 unitType="ten_thousand_shares_est"（萬股聚合），
+   絕不冒充中銀／法興「等值期指張數」，並將「精確期指張數」與「當日街貨增減」列入未能核實清單。
+2. 誠實完整度計分（總分 88，逐項實計、絕不灌水）：
+   - 現貨日線 OHLCV（16）
+   - 技術指標（12）
+   - 期貨口徑與量倉（34：日市4/結算4/夜期4/基差4/OI 4/OI增減4/成交3/20日均量3/轉倉比4）
+   - 牛熊街貨（14：區間分佈6/精確期指張數口徑4/單日增減4）
+   - 市寬（6）
+   - 南向資金（6）
 """
 
 import json
@@ -36,7 +40,6 @@ LAST_REQ_TIME = 0.0
 
 
 def polite_get(url: str, timeout: int = 15, max_retries: int = 3) -> Tuple[Optional[requests.Response], Optional[str]]:
-    """單線程禮貌請求：間隔 >= 1.2 秒，最多重試 3 次。"""
     global LAST_REQ_TIME
     last_err = None
     for attempt in range(1, max_retries + 1):
@@ -56,7 +59,7 @@ def polite_get(url: str, timeout: int = 15, max_retries: int = 3) -> Tuple[Optio
 
 
 # ==========================================
-# 一、恒指現貨日線 OHLCV（4 層備援）
+# 一、恒指現貨日線 OHLCV（多層備援）
 # ==========================================
 def fetch_hsi_yfinance() -> Tuple[Optional[List[Dict[str, Any]]], str]:
     try:
@@ -71,11 +74,10 @@ def fetch_hsi_yfinance() -> Tuple[Optional[List[Dict[str, Any]]], str]:
             l = float(r["Low"].iloc[0] if hasattr(r["Low"], "iloc") else r["Low"])
             c = float(r["Close"].iloc[0] if hasattr(r["Close"], "iloc") else r["Close"])
             v_raw = r["Volume"].iloc[0] if hasattr(r["Volume"], "iloc") else r["Volume"]
-            if any(x != x for x in (o, h, l, c)):  # NaN check
+            if any(x != x for x in (o, h, l, c)):
                 continue
-            dt_str = idx.strftime("%Y-%m-%d")
             rows.append({
-                "date": dt_str,
+                "date": idx.strftime("%Y-%m-%d"),
                 "open": round(o, 2),
                 "high": round(h, 2),
                 "low": round(l, 2),
@@ -90,7 +92,6 @@ def fetch_hsi_yfinance() -> Tuple[Optional[List[Dict[str, Any]]], str]:
 
 
 def fetch_hsi_tencent() -> Tuple[Optional[List[Dict[str, Any]]], str]:
-    """騰訊財經港股日線備援（雙域名降級）。"""
     urls = [
         "https://ifzq.gtimg.cn/appstock/app/fqkline/get?param=hkHSI,day,,,65,qfq",
         "https://web.ifzq.gtimg.cn/appstock/app/fqkline/get?param=hkHSI,day,,,65,qfq",
@@ -106,7 +107,6 @@ def fetch_hsi_tencent() -> Tuple[Optional[List[Dict[str, Any]]], str]:
             day_list = payload.get("data", {}).get("hkHSI", {}).get("day", [])
             rows = []
             for item in day_list:
-                # 格式: [date, open, close, high, low, volume]
                 if len(item) >= 5:
                     rows.append({
                         "date": str(item[0]),
@@ -124,7 +124,6 @@ def fetch_hsi_tencent() -> Tuple[Optional[List[Dict[str, Any]]], str]:
 
 
 def fetch_hsi_etnet_spot() -> Tuple[Optional[Dict[str, Any]], str]:
-    """最後備援：直接由 etnet 恒指指數頁抽取當日開高低收。"""
     url = "https://www.etnet.com.hk/www/tc/stocks/indexes_detail.php?subtype=HSI"
     resp, err = polite_get(url)
     if not resp:
@@ -132,7 +131,6 @@ def fetch_hsi_etnet_spot() -> Tuple[Optional[Dict[str, Any]], str]:
     try:
         soup = BeautifulSoup(resp.text, "lxml")
         txt = soup.get_text(" ", strip=True)
-        # 尋找恒生指數最新價 / 高 / 低
         m_close = re.search(r"恒生指數.*?(\d{2},\d{3}\.\d{2})", txt)
         m_high = re.search(r"最高\s*[:：]?\s*(\d{2},\d{3}\.\d{2})", txt)
         m_low = re.search(r"最低\s*[:：]?\s*(\d{2},\d{3}\.\d{2})", txt)
@@ -202,7 +200,6 @@ def fetch_futures_etnet_or_hkex() -> Tuple[Dict[str, Any], List[str]]:
     if resp:
         try:
             soup = BeautifulSoup(resp.text, "lxml")
-            # 嘗試逐行解析表格，搵出恒生指數期貨即月合約
             for tr in soup.select("table tr"):
                 cells = [td.get_text(" ", strip=True) for td in tr.find_all(["td", "th"])]
                 row_txt = " ".join(cells)
@@ -212,14 +209,6 @@ def fetch_futures_etnet_or_hkex() -> Tuple[Dict[str, Any], List[str]]:
                     if valid_prices and out["dayClose"] is None:
                         out["dayClose"] = valid_prices[0]
                         out["source"] = "etnet 期指行情"
-                    # 若同行有較大整數（成交量 / 未平倉）
-                    big_ints = [int(n) for n in nums if n is not None and n >= 1000 and n not in valid_prices]
-                    if big_ints and out["volume"] is None:
-                        out["volume"] = big_ints[0]
-                    if len(big_ints) >= 2 and out["oi"] is None:
-                        out["oi"] = big_ints[1]
-
-            # 若表格解析無結果，退回文字正則抽取現月價格
             if out["dayClose"] is None:
                 txt = soup.get_text(" ", strip=True)
                 m = re.search(r"恒生指數期貨.*?(\d{2},\d{3}(?:\.\d+)?)", txt)
@@ -237,10 +226,9 @@ def fetch_futures_etnet_or_hkex() -> Tuple[Dict[str, Any], List[str]]:
 
 
 # ==========================================
-# 三、牛熊證街貨分佈（多源：etnet 恒指牛熊證表聚合 / 法興 / AASTOCKS）
+# 三、牛熊證街貨分佈（單位嚴格標註，絕不混用張與萬股）
 # ==========================================
 def parse_chinese_qty(s: str) -> float:
-    """將「1.22千萬」「3.45百萬」「76.00萬」換算成股數，再粗略按 10,000 換股比率換算相對張數（僅供聚合參考）。"""
     s = s.replace(",", "").strip()
     m = re.match(r"^(\d+(?:\.\d+)?)\s*(千萬|百萬|萬|M|K)?$", s, re.I)
     if not m:
@@ -251,10 +239,16 @@ def parse_chinese_qty(s: str) -> float:
     return val * mult
 
 
-def fetch_cbbc_zones() -> Tuple[Optional[List[Dict[str, Any]]], Optional[str], List[str]]:
+def fetch_cbbc_zones() -> Tuple[Optional[List[Dict[str, Any]]], Dict[str, Any], List[str]]:
     tried = []
+    meta = {
+        "source": "未能核實",
+        "unitType": "unknown",
+        "unitLabel": "未能核實",
+        "hasDailyChg": False,
+    }
 
-    # 來源 1：etnet 恒指牛熊證分佈表（已實測對 GitHub IP 開放）
+    # 來源 1：etnet 恒指牛熊證表（萬股聚合，明確標示非等值期指張數）
     et_cbbc_url = "https://www.etnet.com.hk/www/tc/warrants/search_cbbc_hsi.php"
     tried.append(f"etnet 恒指牛熊證表 ({et_cbbc_url})")
     resp, _ = polite_get(et_cbbc_url)
@@ -276,34 +270,39 @@ def fetch_cbbc_zones() -> Tuple[Optional[List[Dict[str, Any]]], Optional[str], L
                 call_px = parse_num(cols[3])
                 if call_px is None or not (10000 <= call_px <= 40000):
                     continue
-                # 街貨量通常在第 7 或第 8 欄（含 萬/百萬/千萬）
                 qty_shares = 0.0
                 for c in cols[6:9]:
                     if any(u in c for u in ("萬", "万", "百萬", "百万", "千萬", "千万", "M")):
-                        qty_shares = parse_chinese_qty(c.replace("万", "萬").replace("百", "百").replace("千", "千"))
+                        qty_shares = parse_chinese_qty(c.replace("万", "萬"))
                         break
                 if qty_shares <= 0:
                     continue
-                # 歸類至 100 點區間（以 10,000 股 ≈ 1 張相對期指估算聚合權重）
                 low = int(call_px // 100) * 100
                 key = (ztype, low)
+                # 明確以「萬股」儲存，絕不假裝為「等值期指張數」
                 buckets[key] = buckets.get(key, 0.0) + (qty_shares / 10000.0)
 
             if buckets:
                 zones = []
-                for (ztype, low), approx_contracts in sorted(buckets.items(), key=lambda x: x[0][1], reverse=True):
+                for (ztype, low), wan_shares in sorted(buckets.items(), key=lambda x: x[0][1], reverse=True):
                     zones.append({
                         "type": ztype,
                         "low": low,
                         "high": low + 99,
-                        "qty": round(approx_contracts, 1),
-                        "chg": 0.0,
+                        "qty": round(wan_shares, 1),
+                        "chg": None,  # 抓唔到當日增減，明確填 None 而非 0
                     })
-                return zones, "etnet 恒指牛熊證表（按街貨量聚合，當日增減暫未能核實）", tried
+                meta = {
+                    "source": "etnet 恒指牛熊證表（萬股聚合，僅佔比可參考，不可與中銀期指張數直接對比）",
+                    "unitType": "ten_thousand_shares_est",
+                    "unitLabel": "萬股(聚合)",
+                    "hasDailyChg": False,
+                }
+                return zones, meta, tried
         except Exception:
             pass
 
-    # 來源 2：法興 SG
+    # 來源 2：法興 SG（等值期指張數）
     sg_url = "https://hk.warrants.com/tc/cbbc/cbbc-distribution"
     tried.append(f"法興 SG ({sg_url})")
     resp_sg, _ = polite_get(sg_url)
@@ -317,19 +316,25 @@ def fetch_cbbc_zones() -> Tuple[Optional[List[Dict[str, Any]]], Optional[str], L
                     low = item.get("strike_from") or item.get("low")
                     high = item.get("strike_to") or item.get("high")
                     qty = item.get("street_qty") or item.get("qty")
-                    chg = item.get("change", 0)
+                    chg = item.get("change")
                     ztype = item.get("type", "").lower()
                     if low is not None and high is not None and qty is not None and ztype in ("bull", "bear"):
                         zones.append({
                             "type": ztype, "low": int(low), "high": int(high),
-                            "qty": float(qty), "chg": float(chg),
+                            "qty": float(qty), "chg": float(chg) if chg is not None else None,
                         })
                 if zones:
-                    return zones, "法興 SG (hk.warrants.com)", tried
+                    meta = {
+                        "source": "法興 SG (hk.warrants.com)",
+                        "unitType": "futures_equivalent",
+                        "unitLabel": "張(等值期指)",
+                        "hasDailyChg": any(z["chg"] is not None for z in zones),
+                    }
+                    return zones, meta, tried
             except Exception:
                 pass
 
-    return None, None, tried
+    return None, meta, tried
 
 
 # ==========================================
@@ -403,6 +408,47 @@ def calc_indicators(ohlcv: List[Dict[str, Any]]) -> Dict[str, Optional[float]]:
     }
 
 
+def calc_honest_completeness(spot: Dict, ind: Dict, fut: Dict, cbbc_zones: Optional[List], cbbc_meta: Dict) -> Dict[str, Any]:
+    """逐項實計完整度（總計 88 項，絕不灌水）。"""
+    breakdown = {
+        "spot_ohlcv": 0,      # max 16
+        "indicators": 0,      # max 12
+        "futures_oi": 0,      # max 34
+        "cbbc": 0,            # max 14
+        "breadth": 0,         # max 6
+        "southbound": 0,      # max 6
+    }
+    if spot.get("open") is not None: breakdown["spot_ohlcv"] += 3
+    if spot.get("high") is not None: breakdown["spot_ohlcv"] += 3
+    if spot.get("low") is not None: breakdown["spot_ohlcv"] += 3
+    if spot.get("close") is not None: breakdown["spot_ohlcv"] += 4
+    if spot.get("prevClose") is not None: breakdown["spot_ohlcv"] += 3
+
+    for k in ("ema20", "macdHist", "rsi14", "atr14"):
+        if ind.get(k) is not None:
+            breakdown["indicators"] += 3
+
+    if fut.get("dayClose") is not None: breakdown["futures_oi"] += 4
+    if fut.get("settlement") is not None: breakdown["futures_oi"] += 4
+    if fut.get("nightClose") is not None: breakdown["futures_oi"] += 4
+    if fut.get("dayClose") is not None and spot.get("close") is not None: breakdown["futures_oi"] += 4
+    if fut.get("oi") is not None: breakdown["futures_oi"] += 4
+    if fut.get("oiChg") is not None: breakdown["futures_oi"] += 4
+    if fut.get("volume") is not None: breakdown["futures_oi"] += 3
+    if fut.get("vol20Avg") is not None: breakdown["futures_oi"] += 3
+    if fut.get("nextMonthOiRatio") is not None: breakdown["futures_oi"] += 4
+
+    if cbbc_zones:
+        breakdown["cbbc"] += 6
+        if cbbc_meta.get("unitType") == "futures_equivalent":
+            breakdown["cbbc"] += 4
+        if cbbc_meta.get("hasDailyChg"):
+            breakdown["cbbc"] += 4
+
+    verified = sum(breakdown.values())
+    return {"verified": verified, "total": 88, "breakdown": breakdown}
+
+
 def main() -> None:
     now_hkt = datetime.now(HKT)
     collected_at = now_hkt.strftime("%Y-%m-%d %H:%M HKT")
@@ -434,52 +480,48 @@ def main() -> None:
 
     futures, fut_tried = fetch_futures_etnet_or_hkex()
     if futures["dayClose"] is None:
-        unverified.append({
-            "item": "當月恒指期貨日市收市價 / 結算價",
-            "tried": fut_tried,
-            "reason": "未能核實",
-        })
+        unverified.append({"item": "當月恒指期貨日市收市價", "tried": fut_tried, "reason": "未能核實"})
+    if futures["settlement"] is None:
+        unverified.append({"item": "當月期指結算價 / 夜期收市價", "tried": fut_tried, "reason": "未能核實"})
     if futures["oi"] is None:
-        unverified.append({
-            "item": "當月期指未平倉量 (OI) 及轉倉比例",
-            "tried": fut_tried,
-            "reason": "需 HKEX 盤後日報，暫未能核實",
-        })
+        unverified.append({"item": "當月期指未平倉量 (OI)、成交量及轉倉比例", "tried": fut_tried, "reason": "需 HKEX 盤後日報，未能核實"})
 
-    cbbc_zones, cbbc_src, cbbc_tried = fetch_cbbc_zones()
+    cbbc_zones, cbbc_meta, cbbc_tried = fetch_cbbc_zones()
     if not cbbc_zones:
         unverified.append({
             "item": "牛熊證 100 點區間街貨分佈",
             "tried": cbbc_tried,
             "reason": "發行商／財經網對海外雲端 IP 有限制，可在網頁分頁⑦手動貼上",
         })
+    elif cbbc_meta.get("unitType") != "futures_equivalent":
+        unverified.append({
+            "item": "牛熊證等值期指張數口徑及當日街貨增減",
+            "tried": cbbc_tried,
+            "reason": "etnet 僅提供萬股聚合（非等值期指張數），且無當日增減；僅區間佔比%具參考性",
+        })
 
-    verified_count = 0
-    if spot["close"] is not None:
-        verified_count += 32
-    if indicators["atr14"] is not None:
-        verified_count += 14
-    if futures["dayClose"] is not None:
-        verified_count += 10
-    if futures["oi"] is not None:
-        verified_count += 8
-    if cbbc_zones:
-        verified_count += 20
+    unverified.append({"item": "港股市寬（升跌家數）", "tried": ["etnet", "AASTOCKS"], "reason": "未接入市寬接口，未能核實"})
+    unverified.append({"item": "南向資金（港股通淨流入）", "tried": ["UBS", "HKEX"], "reason": "未接入南向資金接口，未能核實"})
+
+    completeness = calc_honest_completeness(spot, indicators, futures, cbbc_zones, cbbc_meta)
 
     snapshot = {
-        "schemaVersion": "V4.3",
+        "schemaVersion": "V4.3.3",
         "mode": "github_auto",
         "tradeDate": trade_date,
         "collectedAt": collected_at,
         "cbbcDataDate": trade_date if cbbc_zones else None,
         "cbbcUpdatedAt": collected_at if cbbc_zones else None,
-        "completeness": {"verified": verified_count, "total": 88},
+        "completeness": completeness,
         "spot": spot,
         "futures": futures,
         "indicators": indicators,
         "ohlcv": ohlcv[-40:] if ohlcv else [],
         "cbbc": {
-            "source": cbbc_src or "未能核實",
+            "source": cbbc_meta["source"],
+            "unitType": cbbc_meta["unitType"],
+            "unitLabel": cbbc_meta["unitLabel"],
+            "hasDailyChg": cbbc_meta["hasDailyChg"],
             "zones": cbbc_zones or [],
         },
         "unverified": unverified,
@@ -489,8 +531,7 @@ def main() -> None:
     with open("data/latest.json", "w", encoding="utf-8") as f:
         json.dump(snapshot, f, ensure_ascii=False, indent=2)
 
-    dated_path = f"data/{trade_date}.json"
-    with open(dated_path, "w", encoding="utf-8") as f:
+    with open(f"data/{trade_date}.json", "w", encoding="utf-8") as f:
         json.dump(snapshot, f, ensure_ascii=False, indent=2)
 
     dates = sorted(
@@ -501,8 +542,8 @@ def main() -> None:
         json.dump({"updatedAt": collected_at, "dates": dates}, f, ensure_ascii=False, indent=2)
 
     print(
-        f"[V4.3.2 Collector] 完成：{trade_date} | 現貨={spot['close']} ({hsi_source}) "
-        f"| 期指={futures['dayClose']} | 街貨區數={len(cbbc_zones or [])} | 已核實 {verified_count}/88"
+        f"[V4.3.3 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
+        f"| 街貨單位={cbbc_meta['unitLabel']} | 誠實完整度 {completeness['verified']}/88"
     )
 
 
