@@ -1,9 +1,9 @@
 name: V4.3 Daily HK Futures & CBBC Collect
 
 on:
-  workflow_dispatch: # 允許你隨時手動按掣即刻跑一次
+  workflow_dispatch:
   schedule:
-    # GitHub 用 UTC 時間（香港時間減 8 小時）
+    # UTC 時間（香港時間 HKT = UTC + 8）
     - cron: '30 9 * * 1-5'   # 星期一至五 香港時間 17:30（日市收市後）
     - cron: '30 14 * * 1-5'  # 星期一至五 香港時間 22:30（街貨更新後）
 
@@ -23,9 +23,11 @@ jobs:
           python-version: '3.11'
 
       - name: Install dependencies
-        run: pip install -r requirements.txt
+        run: |
+          pip install -r requirements.txt
+          playwright install --with-deps chromium
 
-      - name: Run V4.3 Collector
+      - name: Run V4.5 Collector
         run: |
           mkdir -p data
           python collector.py
@@ -35,5 +37,5 @@ jobs:
           git config --local user.email "action@github.com"
           git config --local user.name "GitHub Action"
           git add data/
-          git diff --staged --quiet || git commit -m "chore: update V4.3 data $(date -u +'%Y-%m-%d %H:%M UTC')"
+          git diff --staged --quiet || git commit -m "chore: update V4.5 data $(date -u +'%Y-%m-%d %H:%M UTC')"
           git push
