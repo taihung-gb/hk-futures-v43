@@ -1,13 +1,21 @@
 {
-  "schemaVersion": "V4.3",
+  "schemaVersion": "V4.3.3",
   "mode": "github_auto",
   "tradeDate": "2026-12-18",
-  "collectedAt": "2026-12-21 04:04 HKT",
+  "collectedAt": "2026-12-21 04:21 HKT",
   "cbbcDataDate": "2026-12-18",
-  "cbbcUpdatedAt": "2026-12-21 04:04 HKT",
+  "cbbcUpdatedAt": "2026-12-21 04:21 HKT",
   "completeness": {
-    "verified": 76,
-    "total": 88
+    "verified": 42,
+    "total": 88,
+    "breakdown": {
+      "spot_ohlcv": 16,
+      "indicators": 12,
+      "futures_oi": 8,
+      "cbbc": 6,
+      "breadth": 0,
+      "southbound": 0
+    }
   },
   "spot": {
     "open": 22043.61,
@@ -357,214 +365,248 @@
     }
   ],
   "cbbc": {
-    "source": "etnet 恒指牛熊證表（按街貨量聚合，當日增減暫未能核實）",
+    "source": "etnet 恒指牛熊證表（萬股聚合，僅佔比可參考，不可與中銀期指張數直接對比）",
+    "unitType": "ten_thousand_shares_est",
+    "unitLabel": "萬股(聚合)",
+    "hasDailyChg": false,
     "zones": [
       {
         "type": "bear",
         "low": 23500,
         "high": 23599,
         "qty": 1459.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 23400,
         "high": 23499,
         "qty": 5136.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 23300,
         "high": 23399,
         "qty": 1716.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 23200,
         "high": 23299,
         "qty": 7191.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 23100,
         "high": 23199,
         "qty": 3028.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 23000,
         "high": 23099,
         "qty": 23622.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22900,
         "high": 22999,
         "qty": 7724.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22800,
         "high": 22899,
         "qty": 8675.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22700,
         "high": 22799,
         "qty": 20602.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22600,
         "high": 22699,
         "qty": 15279.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22500,
         "high": 22599,
         "qty": 9672.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22400,
         "high": 22499,
         "qty": 20542.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22300,
         "high": 22399,
         "qty": 11402.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22200,
         "high": 22299,
         "qty": 4989.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bear",
         "low": 22100,
         "high": 22199,
         "qty": 25500.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21700,
         "high": 21799,
         "qty": 22351.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21600,
         "high": 21699,
         "qty": 37682.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21500,
         "high": 21599,
         "qty": 63053.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21400,
         "high": 21499,
         "qty": 34796.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21300,
         "high": 21399,
         "qty": 35829.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21200,
         "high": 21299,
         "qty": 21769.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21100,
         "high": 21199,
         "qty": 14264.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 21000,
         "high": 21099,
         "qty": 24358.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 20900,
         "high": 20999,
         "qty": 4926.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 20800,
         "high": 20899,
         "qty": 4367.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 20700,
         "high": 20799,
         "qty": 3241.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 20600,
         "high": 20699,
         "qty": 5476.0,
-        "chg": 0.0
+        "chg": null
       },
       {
         "type": "bull",
         "low": 20500,
         "high": 20599,
         "qty": 75.0,
-        "chg": 0.0
+        "chg": null
       }
     ]
   },
   "unverified": [
     {
-      "item": "當月期指未平倉量 (OI) 及轉倉比例",
+      "item": "當月期指結算價 / 夜期收市價",
       "tried": [
         "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
         "HKEX 衍生產品日報 (https://www.hkex.com.hk/Market-Data/Statistics/Derivatives-Market/Daily-Market-Reports?sc_lang=zh-HK)"
       ],
-      "reason": "需 HKEX 盤後日報，暫未能核實"
+      "reason": "未能核實"
+    },
+    {
+      "item": "當月期指未平倉量 (OI)、成交量及轉倉比例",
+      "tried": [
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
+        "HKEX 衍生產品日報 (https://www.hkex.com.hk/Market-Data/Statistics/Derivatives-Market/Daily-Market-Reports?sc_lang=zh-HK)"
+      ],
+      "reason": "需 HKEX 盤後日報，未能核實"
+    },
+    {
+      "item": "牛熊證等值期指張數口徑及當日街貨增減",
+      "tried": [
+        "etnet 恒指牛熊證表 (https://www.etnet.com.hk/www/tc/warrants/search_cbbc_hsi.php)"
+      ],
+      "reason": "etnet 僅提供萬股聚合（非等值期指張數），且無當日增減；僅區間佔比%具參考性"
+    },
+    {
+      "item": "港股市寬（升跌家數）",
+      "tried": [
+        "etnet",
+        "AASTOCKS"
+      ],
+      "reason": "未接入市寬接口，未能核實"
+    },
+    {
+      "item": "南向資金（港股通淨流入）",
+      "tried": [
+        "UBS",
+        "HKEX"
+      ],
+      "reason": "未接入南向資金接口，未能核實"
     }
   ]
 }
