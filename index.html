@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>港股期貨審查員 V4.7 — 嚴格口徑與事件日降級審計終端</title>
+<title>港股期貨審查員 V4.7 定版 — 嚴格口徑審計終端</title>
 <style>
   :root {
     --bg: #080d1a;
@@ -132,8 +132,8 @@
   <header>
     <div class="top-row">
       <div>
-        <h1>港股期貨審查員 V4.7 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
-        <div class="subtitle">獨立審查員完整版：事件日降級（換馬／議息／結算）＋資金分防極端＋南向防舊扮新＋磁吸 ≤90%＋OI 陰燭防呆。</div>
+        <h1>港股期貨審查員 V4.7 定版 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
+        <div class="subtitle">資金分鎖定「分解口徑（非ETF 100%＋ETF 20%）×0.35」為主分、原始總額分並列對照；事件日僅作標註不疊加 ×0.5。</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button class="btn" onclick="tryLoadGitHubData(true)">🔄 讀取最新 GitHub 數據</button>
@@ -166,7 +166,7 @@
 
 <script>
 const BENCHMARK_20261217 = {
-  schemaVersion: "V4.7",
+  schemaVersion: "V4.7-Final",
   mode: "benchmark_20261217",
   tradeDate: "2026-12-17",
   collectedAt: "2026-12-17 22:30 HKT",
@@ -186,7 +186,15 @@ const BENCHMARK_20261217 = {
   },
   indicators: { ema20: 22340.5, macdHist: -64.2, rsi14: 39.4, atr14: 342.8 },
   breadth: { up: 720, down: 1080, unchanged: 310, noTrade: 410, upRatioPct: 40.0, source: "驗收基準範例" },
-  southbound: { date: "2026-12-17", shNetBil: 32.45, szNetBil: 14.20, totalNetBil: 46.65, currency: "億港元", isStale: false, source: "驗收基準範例" },
+  southbound: {
+    date: "2026-12-17", shNetBil: 32.45, szNetBil: 14.20, totalNetBil: 46.65,
+    etfBreakdownAvailable: true, etfNetBil: -20.80, nonEtfNetBil: 67.45, effectiveNetBil: 63.29,
+    etfItems: [
+      { channel: "SSE", code: "02800", name: "盈富基金", netBil: -17.70 },
+      { channel: "SSE", code: "02828", name: "恒生中國企業", netBil: -3.10 }
+    ],
+    currency: "億港元", isStale: false, source: "驗收基準範例"
+  },
   priorConsecutiveBelow21915: 0,
   cbbc: {
     source: "BOCI / UBS 街貨（驗收基準）",
@@ -213,6 +221,7 @@ let currentData = structuredClone(BENCHMARK_20261217);
 let liveFuturesInput = 22019.00;
 let simulateMissingBasis = false;
 let manualEventOverride = "auto"; // "auto" | "normal" | "index_rebalance" | "macro_event" | "expiry"
+let manualEtfNetOverride = null;  // 用戶可於欠缺 Top 10 ETF 數據時手動補充 ETF 淨流（億）
 let historyDates = [];
 
 function erf(x) {
@@ -233,6 +242,10 @@ function fmt(n, d = 2) {
   if (n == null || Number.isNaN(n)) return '<span class="tag-na">未能核實</span>';
   return Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
 }
+function fmtSigned(n, d = 2) {
+  if (n == null || Number.isNaN(n)) return '<span class="tag-na">未能核實</span>';
+  return (Number(n) >= 0 ? "+" : "") + Number(n).toLocaleString("en-US", { minimumFractionDigits: d, maximumFractionDigits: d });
+}
 function fmtInt(n) {
   if (n == null || Number.isNaN(n)) return '<span class="tag-na">未能核實</span>';
   return Math.round(Number(n)).toLocaleString("en-US");
@@ -242,7 +255,7 @@ function fmtChg(c) {
   return (c >= 0 ? "+" : "") + Math.round(c).toLocaleString("en-US");
 }
 
-// V4.7 事件日自動偵測＋手動覆寫（指數換馬日／議息數據日／期指結算日）
+// V4.7 定版：事件日僅作標註警示，絕不與 ETF 分解口徑疊加 ×0.5 重複打折
 function resolveEventDay(tradeDate, backendEvent, overrideMode) {
   if (overrideMode === "normal") {
     return { isEventDay: false, eventType: "normal", eventLabel: "普通交易日（手動設定）", note: null, source: "手動" };
@@ -251,7 +264,7 @@ function resolveEventDay(tradeDate, backendEvent, overrideMode) {
     return {
       isEventDay: true, eventType: "index_rebalance",
       eventLabel: "指數換馬日（手動標註）",
-      note: "成交與南向資金流受被動指數換倉扭曲，唔完全代表睇淡／睇好；資金分權重減半（底線 30／上限 70）。",
+      note: "成交與南向流受被動換倉扭曲；本欄只作事件日標註，資金分採用「非ETF 100%＋ETF 20%」分解口徑，不再疊加乘 0.5。",
       source: "手動"
     };
   }
@@ -259,7 +272,7 @@ function resolveEventDay(tradeDate, backendEvent, overrideMode) {
     return {
       isEventDay: true, eventType: "macro_event",
       eventLabel: "議息／重磅數據日（手動標註）",
-      note: "受宏觀事件波動及資金避險調倉影響，單日資金分與量能信號降級處理（權重減半）。",
+      note: "受宏觀事件調倉波動影響，本欄僅作事件日警示標註，不對資金分疊加打折。",
       source: "手動"
     };
   }
@@ -267,24 +280,27 @@ function resolveEventDay(tradeDate, backendEvent, overrideMode) {
     return {
       isEventDay: true, eventType: "expiry",
       eventLabel: "期指結算日（手動標註）",
-      note: "期指結算轉倉易扭曲日內成交、OI 與尾市資金流，相關分數降級處理。",
+      note: "期指結算轉倉易扭曲日內成交與 OI，本欄僅作事件日警示標註，不對資金分疊加打折。",
       source: "手動"
     };
   }
 
-  // Auto mode: 先用後端 eventDay（如有），否則依確定性日期規則即時推算（兼容舊 JSON！）
   if (backendEvent && backendEvent.isEventDay) {
-    return { ...backendEvent, source: "自動日曆" };
+    return {
+      ...backendEvent,
+      note: "成交與南向流受被動指數換倉扭曲；事件日僅作標註，資金分改採「非ETF 100%＋ETF 20%」分解口徑，不疊加乘 0.5。",
+      source: "自動日曆"
+    };
   }
   if (tradeDate && /^\d{4}-\d{2}-\d{2}$/.test(tradeDate)) {
     const [Y, M, D] = tradeDate.split("-").map(Number);
     const dt = new Date(Date.UTC(Y, M - 1, D));
-    const wd = dt.getUTCDay(); // 5 = Friday
+    const wd = dt.getUTCDay();
     if ([3, 6, 9, 12].includes(M) && wd === 5 && D >= 15 && D <= 21) {
       return {
         isEventDay: true, eventType: "index_rebalance",
         eventLabel: "指數換馬日（富時／標普季度調整＋四巫日）",
-        note: "成交與南向流出受被動指數換倉顯著扭曲，唔完全代表主動睇淡；資金分自動打折降級（權重 ×0.5，底線 30／上限 70）。",
+        note: "尾市競價成交與南向流出受被動換倉扭曲；事件日只作標註（不乘 0.5），資金主分由「非ETF 100%＋ETF 20%」分解口徑處理。",
         source: "自動日曆"
       };
     }
@@ -292,7 +308,7 @@ function resolveEventDay(tradeDate, backendEvent, overrideMode) {
       return {
         isEventDay: true, eventType: "hsi_rebalance",
         eventLabel: "恒指季度換馬參考日（首個星期五）",
-        note: "恒指季度檢討換馬收市競價易扭曲成交及南向流，資金分自動降級（權重 ×0.5）。",
+        note: "恒指季度檢討換馬收市競價易扭曲成交及南向流；事件日僅作標註，不與分解口徑疊加乘 0.5。",
         source: "自動日曆"
       };
     }
@@ -303,7 +319,7 @@ function resolveEventDay(tradeDate, backendEvent, overrideMode) {
         return {
           isEventDay: true, eventType: "msci_rebalance",
           eventLabel: "MSCI 指數換馬日（月末最後交易日）",
-          note: "MSCI 指數換馬尾市競價易扭曲成交及南向資金流，資金分自動降級（權重 ×0.5）。",
+          note: "MSCI 指數換馬收市競價易扭曲成交及南向流；事件日僅作標註，不與分解口徑疊加乘 0.5。",
           source: "自動日曆"
         };
       }
@@ -363,9 +379,35 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
 
   const sbDateMismatch = !!(sbRaw.date && data.tradeDate && sbRaw.date !== data.tradeDate);
   const sbValid = (sbRaw.totalNetBil != null) && !sbRaw.isStale && !sbDateMismatch;
+
+  // 計算分解口徑（非 ETF 100% + ETF 20%）
+  let etfBreakdownAvailable = false;
+  let etfNetBil = null, nonEtfNetBil = null, effectiveNetBil = null;
+  let etfSourceTag = "";
+  if (sbValid) {
+    if (manualEtfNetOverride != null && !Number.isNaN(manualEtfNetOverride)) {
+      etfBreakdownAvailable = true;
+      etfNetBil = +Number(manualEtfNetOverride).toFixed(2);
+      nonEtfNetBil = +(sbRaw.totalNetBil - etfNetBil).toFixed(2);
+      effectiveNetBil = +(nonEtfNetBil + etfNetBil * 0.20).toFixed(2);
+      etfSourceTag = "手動補充 ETF 淨流";
+    } else if (sbRaw.etfBreakdownAvailable && sbRaw.etfNetBil != null) {
+      etfBreakdownAvailable = true;
+      etfNetBil = +Number(sbRaw.etfNetBil).toFixed(2);
+      nonEtfNetBil = sbRaw.nonEtfNetBil != null ? +Number(sbRaw.nonEtfNetBil).toFixed(2) : +(sbRaw.totalNetBil - etfNetBil).toFixed(2);
+      effectiveNetBil = +(nonEtfNetBil + etfNetBil * 0.20).toFixed(2);
+      etfSourceTag = "HKEX 十大活躍 ETF 自動分解";
+    }
+  }
+
   const sb = {
     ...sbRaw,
     valid: sbValid,
+    etfBreakdownAvailable,
+    etfNetBil,
+    nonEtfNetBil,
+    effectiveNetBil,
+    etfSourceTag,
     staleReason: sbRaw.staleNote || (sbDateMismatch ? `南向數據日期 (${sbRaw.date}) ≠ 交易日 (${data.tradeDate})，依防舊扮新規則拒用` : null)
   };
 
@@ -495,7 +537,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
 
   const oiEval = evaluateOiDirection(spot, fut);
 
-  // 五維評分（V4.7：資金分防極端 [15, 85] ＋ 事件日權重打折 ×0.5 [30, 70]）
+  // 五維評分（V4.7 定版：統一沿用 V4.6 透明係數 ×0.35，資金主分採分解口徑、並列原始總額對照，事件日只標註不疊加 ×0.5）
   let trendScore = null, trendFormula = "缺少現貨收市或 EMA20，未能核實";
   if (spot.close != null && ind.ema20 != null) {
     const emaAdj = spot.close > ind.ema20 ? 15 : -15;
@@ -516,17 +558,23 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     breadthFormula = `上升家數佔比：${breadth.up} / (${breadth.up}+${breadth.down}) = ${breadth.upRatioPct}%［${breadth.source}］`;
   }
 
-  let flowScore = null, flowRawScore = null, flowFormula = sb.staleReason || "缺少當日港股通滬+深合計淨流入，未能核實";
+  // 資金分（鎖定公式：clamp(0, 100, round(50 + 淨流 × 0.35))；絕不疊加事件日 ×0.5！）
+  let flowScore = null;          // 主分（分解口徑）
+  let flowRawTotalScore = null;  // 原始總額對照分
+  let flowFormula = sb.staleReason || "缺少當日港股通滬+深合計淨流入，未能核實";
   if (sb.valid) {
-    // 正常交易日防極端公式：斜率 0.25，常規封頂/保底 [15, 85]
-    flowRawScore = Math.max(15, Math.min(85, Math.round(50 + sb.totalNetBil * 0.25)));
-    if (eventInfo.isEventDay) {
-      // 事件日降級：向中性 50 打五折回拉，並鎖定區間 [30, 70]，避免被換馬日單日流出嚇親
-      flowScore = Math.max(30, Math.min(70, Math.round(50 + (flowRawScore - 50) * 0.5)));
-      flowFormula = `⚠️ 事件日降級（${eventInfo.eventLabel}，權重×0.5）：原分 ${flowRawScore} → 降級 ${flowScore}［當日 ${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil}${sb.currency || "億"}，受換倉／事件扭曲，唔完全代表睇淡］`;
+    flowRawTotalScore = Math.max(0, Math.min(100, Math.round(50 + sb.totalNetBil * 0.35)));
+    const evNote = eventInfo.isEventDay ? `｜⚠️ ${eventInfo.eventLabel}（僅標註，不疊加×0.5）` : "";
+    if (sb.etfBreakdownAvailable && sb.effectiveNetBil != null) {
+      flowScore = Math.max(0, Math.min(100, Math.round(50 + sb.effectiveNetBil * 0.35)));
+      flowFormula =
+        `主分(分解口徑)：非ETF(${sb.nonEtfNetBil >= 0 ? "+" : ""}${sb.nonEtfNetBil})×100% + ETF(${sb.etfNetBil >= 0 ? "+" : ""}${sb.etfNetBil})×20% = 有效淨流 ${sb.effectiveNetBil >= 0 ? "+" : ""}${sb.effectiveNetBil}${sb.currency} → 50 + (${sb.effectiveNetBil}×0.35) = ${flowScore}` +
+        `｜對照(原始總額)：50 + (${sb.totalNetBil}×0.35) = ${flowRawTotalScore}${evNote}`;
     } else {
-      flowScore = flowRawScore;
-      flowFormula = `基準50 + 當日南向(${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil}${sb.currency || "億"} × 0.25，常規上下限[15,85]) = ${flowScore}［數據日 ${sb.date}］`;
+      // 尚未有 Top 10 ETF 分解時，絕不冒充分解口徑主分；顯示原始總額分並標明缺分解明細
+      flowScore = null;
+      flowFormula =
+        `分解主分未能核實（缺當日十大活躍 ETF 明細，請先跑 V4.7 定版採集或於分頁⑦手動補 ETF 淨流）｜原始總額對照分：50 + (${sb.totalNetBil}×0.35) = ${flowRawTotalScore}${evNote}`;
     }
   }
 
@@ -541,11 +589,17 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
   }
 
   const scores = [
-    { dim: "趨勢", score: trendScore, formula: trendFormula, downgraded: false },
-    { dim: "動量", score: momScore, formula: momFormula, downgraded: false },
-    { dim: "市寬", score: breadthScore, formula: breadthFormula, downgraded: false },
-    { dim: "資金（南向）", score: flowScore, formula: flowFormula, downgraded: sb.valid && eventInfo.isEventDay },
-    { dim: "衍生品結構", score: derivScore, formula: derivFormula, downgraded: false }
+    { dim: "趨勢", score: trendScore, refScore: null, formula: trendFormula, tag: null },
+    { dim: "動量", score: momScore, refScore: null, formula: momFormula, tag: null },
+    { dim: "市寬", score: breadthScore, refScore: null, formula: breadthFormula, tag: null },
+    {
+      dim: "資金（南向）",
+      score: flowScore,
+      refScore: flowRawTotalScore,
+      formula: flowFormula,
+      tag: sb.valid ? (sb.etfBreakdownAvailable ? "分解口徑主分" : "缺ETF明細·僅對照") : null
+    },
+    { dim: "衍生品結構", score: derivScore, refScore: null, formula: derivFormula, tag: null }
   ];
 
   const touchedBull217 = processed.find(z => z.type === "bull" && z.low === 21700);
@@ -566,7 +620,8 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     processed, spotBulls, spotBears, allSpotActive,
     nearestBull, nearestBear, duelNearest, maxBull, maxBear, duelMax,
     liveRef, equivSpot, liveZones, benchmarkChecks, scores, atr,
-    unitType, unitLabel, isFuturesEqUnit, sb, oiEval, eventInfo, flowRawScore,
+    unitType, unitLabel, isFuturesEqUnit, sb, oiEval, eventInfo,
+    flowScore, flowRawTotalScore,
     effectiveVerified, effectiveUnverified
   };
 }
@@ -574,16 +629,21 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
 function buildMarkdownReport(data, res) {
   const s = data.spot || {}, f = data.futures || {}, b = data.breadth || {}, sb = res.sb, ev = res.eventInfo;
   const lines = [
-    `# 港股期貨審查員 V4.7 盤後審計報告（${data.tradeDate}）`,
+    `# 港股期貨審查員 V4.7 定版盤後審計報告（${data.tradeDate}）`,
     `- 採集時間：${data.collectedAt}｜誠實完整度：${res.effectiveVerified}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
-    `- 事件日狀態：${ev.isEventDay ? `⚠️ **已觸發事件日降級 — ${ev.eventLabel}**（${ev.note}）` : "普通交易日（無降級）"}`,
+    `- 事件日標註：${ev.isEventDay ? `⚠️ **${ev.eventLabel}**（僅作標註，資金分採用非ETF 100%＋ETF 20% 分解口徑，絕不疊加 ×0.5）` : "普通交易日"}`,
     ``,
     `## 1. 市場定錨（五口徑隔離）`,
     `- 恒指現貨收市：${s.close ?? "未能核實"}（開 ${s.open ?? "未能核實"} / 高 ${s.high ?? "未能核實"} / 低 ${s.low ?? "未能核實"}）［${s.source || "未能核實"}］`,
     `- 期指日市收市：${f.dayClose ?? "未能核實"}｜官方結算價：${f.settlement ?? "未能核實"}｜夜期收市：${f.nightClose ?? "未能核實"}`,
     `- 日市基差：${res.basis != null ? (res.basis >= 0 ? "+" : "") + res.basis + " 點 (" + res.basisPct + "%)" : "未能核實"}｜失效門檻：${res.invalidationLine}`,
     `- 港股市寬：${b.up != null ? `升 ${b.up} / 跌 ${b.down} / 平 ${b.unchanged}（升佔比 ${b.upRatioPct}%）` : "未能核實"}`,
-    `- 南向資金（當日 ${data.tradeDate}）：${sb.valid ? `${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil} ${sb.currency}（滬 ${sb.shNetBil >= 0 ? "+" : ""}${sb.shNetBil} / 深 ${sb.szNetBil >= 0 ? "+" : ""}${sb.szNetBil}）${ev.isEventDay ? "［⚠️ 受事件日換倉扭曲，已降級］" : ""}` : `未能核實（${sb.staleReason || "缺當日數據"}）`}`,
+    `- 南向資金（當日 ${data.tradeDate}）：${sb.valid
+      ? `原始總額 ${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil} ${sb.currency}` +
+        (sb.etfBreakdownAvailable
+          ? `｜分解口徑：非ETF ${sb.nonEtfNetBil >= 0 ? "+" : ""}${sb.nonEtfNetBil} (100%) ＋ ETF ${sb.etfNetBil >= 0 ? "+" : ""}${sb.etfNetBil} (20%) → 有效淨流 **${sb.effectiveNetBil >= 0 ? "+" : ""}${sb.effectiveNetBil} ${sb.currency}**`
+          : `｜ETF 分解明細未能核實`)
+      : `未能核實（${sb.staleReason || "缺當日數據"}）`}`,
     ``,
     `## 2. 街貨影響（啟發式未回測｜磁吸率封頂 90.0%｜細貨區不加成｜口徑：${res.unitLabel}）`,
     ...(!res.isFuturesEqUnit ? [`- ⚠️ **單位口徑警示**：現為 ${res.unitLabel}，不可同對沖期指張數直接比絕對值，僅佔比%有效。`] : []),
@@ -594,15 +654,20 @@ function buildMarkdownReport(data, res) {
     ``,
     `## 3. 期貨影響`,
     `- 當月合約(${f.frontMonth || "現月"}) OI：${f.oi ?? "未能核實"}（單日增減 ${f.oiChg ?? "未能核實"}）→ ${res.oiEval.label}（${res.oiEval.detail}）`,
-    `- 成交量：${f.volume ?? "未能核實"}（20日均量 ${f.vol20Avg ?? "未能核實"}）${ev.isEventDay ? "［⚠️ 事件日成交量受換倉扭曲，勿作常規放量解讀］" : ""}｜下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}`,
+    `- 成交量：${f.volume ?? "未能核實"}（20日均量 ${f.vol20Avg ?? "未能核實"}）${ev.isEventDay ? "［⚠️ 事件日成交量受換倉扭曲，僅作標註參考］" : ""}｜下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}`,
     ``,
-    `## 4. 狀態同評分（公開公式，事件日降級／方向未明拒給分）`,
+    `## 4. 狀態同評分（公式鎖定透明，資金主分採分解口徑＋原始總額對照）`,
     `- 四態判定：**${res.state}** — ${res.stateReason}`,
-    ...res.scores.map(sc => `- ${sc.dim}：${sc.score ?? "未能核實"}${sc.downgraded ? "（事件日降級）" : ""}（${sc.formula}）`),
+    ...res.scores.map(sc => {
+      const scoreTxt = sc.refScore != null
+        ? `${sc.score ?? "未能核實"}（原始總額對照：${sc.refScore}）`
+        : `${sc.score ?? "未能核實"}`;
+      return `- ${sc.dim}：${scoreTxt}（${sc.formula}）`;
+    }),
     ``,
     `## 5. 陷阱檢查結果`,
-    `- 事件日降級處理（換馬／議息／結算）：${ev.isEventDay ? `⚠️ 已啟動降級（${ev.eventLabel}）` : "✅ 通過（普通交易日）"}`,
-    `- 無舊數據扮新（南向日期 == 交易日）：${sb.valid ? "✅ 通過" : "❌ 未通過（缺當日南向，已排除）"}`,
+    `- 事件日標註與防重複打折：${ev.isEventDay ? `⚠️ 已標註 ${ev.eventLabel}（不疊加 ×0.5）` : "✅ 通過（普通交易日）"}`,
+    `- 南向資金分解口徑（非ETF 100%＋ETF 20%）與日期一致：${sb.valid && sb.etfBreakdownAvailable ? "✅ 通過" : "❌ 未完整（缺當日南向或 ETF 分解明細）"}`,
     `- 街貨單位一致性（對沖期指張數）：${res.isFuturesEqUnit ? "✅ 通過" : "❌ 未通過（現為萬股聚合）"}`,
     `- 啟發式機率封頂（≤90%）與細貨防誇大：✅ 通過`,
     `- OI 四象限方向背離拒給分：✅ 通過（${res.oiEval.label}）`,
@@ -634,20 +699,19 @@ function renderAll() {
       <div class="kpi"><div class="lbl">V4.3 四態狀態機</div><div class="val"><span class="badge ${res.stateClass}">${res.state}</span></div><div class="src">失效線：${res.invalidationLine}</div></div>
       <div class="kpi"><div class="lbl">恒指現貨收市</div><div class="val mono">${fmt(s.close)}</div><div class="src">${s.source || "未能核實"}</div></div>
       <div class="kpi"><div class="lbl">港股市寬（升/跌）</div><div class="val mono">${b.up != null ? `${b.up} / ${b.down}` : '<span class="tag-na">未能核實</span>'}</div><div class="src">${b.upRatioPct != null ? `升佔比 ${b.upRatioPct}%` : "etnet 行業加總"}</div></div>
-      <div class="kpi"><div class="lbl">當日南向資金淨流入</div><div class="val mono">${sb.valid ? (sb.totalNetBil >= 0 ? "+" : "") + fmt(sb.totalNetBil) + (sb.currency || "億") : '<span class="tag-na">未能核實</span>'}</div><div class="src">${sb.valid ? (ev.isEventDay ? "⚠️ 受換馬扭曲·已降級" : `數據日 ${sb.date} (一致)`) : (sb.staleReason ? "⚠️ 拒用舊日數據" : "港股通滬+深")}</div></div>
+      <div class="kpi"><div class="lbl">南向資金分（分解主分 / 原始對照）</div><div class="val mono">${sb.valid ? `${res.flowScore ?? "待分解"} <span style="font-size:0.82rem;color:var(--muted)">/ 對照 ${res.flowRawTotalScore}</span>` : '<span class="tag-na">未能核實</span>'}</div><div class="src">${sb.valid ? (sb.etfBreakdownAvailable ? `有效 ${sb.effectiveNetBil >= 0 ? "+" : ""}${sb.effectiveNetBil}｜總 ${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil}${sb.currency}` : `總 ${sb.totalNetBil >= 0 ? "+" : ""}${sb.totalNetBil}${sb.currency} (缺ETF明細)`) : (sb.staleReason ? "⚠️ 拒用舊日數據" : "港股通滬+深")}</div></div>
     `;
 
-    // 事件日降級控制列
     const eb = document.getElementById("eventBar");
     eb.className = "event-bar" + (ev.isEventDay ? " is-event" : "");
     eb.innerHTML = `
       <div>
         ${ev.isEventDay
-          ? `<b>⚠️ 事件日降級已啟動（${ev.source}）</b>：<b>${ev.eventLabel}</b> — ${ev.note}`
-          : `<b>📅 事件日監察（${ev.source}）</b>：目前為普通交易日（如遇議息、CPI 或特別換馬日，可於右側手動切換降級）。`}
+          ? `<b>⚠️ 事件日標註（${ev.source}）</b>：<b>${ev.eventLabel}</b> — ${ev.note}`
+          : `<b>📅 事件日監察（${ev.source}）</b>：普通交易日（事件日僅作標註提醒，不對資金分疊加乘 0.5）。`}
       </div>
       <div style="display:flex;align-items:center;gap:6px;">
-        <span style="font-size:0.78rem;color:var(--muted);">事件日模式：</span>
+        <span style="font-size:0.78rem;color:var(--muted);">事件日標註：</span>
         <select id="eventSelect" onchange="onEventModeChange(this.value)">
           <option value="auto" ${manualEventOverride === "auto" ? "selected" : ""}>自動偵測（換馬／MSCI）</option>
           <option value="index_rebalance" ${manualEventOverride === "index_rebalance" ? "selected" : ""}>強制：指數換馬日</option>
@@ -667,6 +731,16 @@ function renderAll() {
       ["兩日失效門檻 (21,915−0.5×ATR)", res.invalidationLine.toFixed(2), res.invalidationLine]
     ];
 
+    const etfDetailHtml = (sb.valid && sb.etfBreakdownAvailable)
+      ? `<div style="margin-top:8px;font-size:0.8rem;color:var(--muted);">
+           <b>南向分解明細（${sb.etfSourceTag}）</b>：
+           非 ETF 淨流 <b class="mono">${fmtSigned(sb.nonEtfNetBil)}</b> (100%權重) ＋
+           ETF 淨流 <b class="mono">${fmtSigned(sb.etfNetBil)}</b> (20%權重) ＝
+           有效淨流 <b class="mono" style="color:var(--text)">${fmtSigned(sb.effectiveNetBil)} ${sb.currency}</b>
+           ${(sb.etfItems && sb.etfItems.length) ? `<br/>識別之十大活躍 ETF：${sb.etfItems.map(x => `${x.channel} ${x.code} ${x.name} (${x.netBil >= 0 ? "+" : ""}${x.netBil}億)`).join("、")}` : ""}
+         </div>`
+      : "";
+
     document.getElementById("t1").innerHTML = `
       ${!sb.valid && sb.staleReason ? `<div class="notice-red">🚨 <b>防舊扮新攔截</b>：${sb.staleReason}。資金維度評分已鎖定為「未能核實」，完整度已扣除 6 分。</div>` : ""}
       <div class="card">
@@ -681,19 +755,21 @@ function renderAll() {
             <tr><td>夜期收市價（獨立口徑）</td><td class="num">${fmt(f.nightClose)}</td><td>${f.source || "未能核實"}</td></tr>
             <tr><td>技術指標（程式日線實算）</td><td class="num">EMA20 ${fmt(ind.ema20)}｜RSI14 ${fmt(ind.rsi14)}｜ATR14 ${fmt(ind.atr14)}</td><td>日線 OHLCV 計算</td></tr>
             <tr><td>港股市寬（升 / 跌 / 平 / 無成交）</td><td class="num">${b.up != null ? `${b.up} / ${b.down} / ${b.unchanged} / ${b.noTrade}` : fmt(null)}</td><td>${b.source || "未能核實"}</td></tr>
-            <tr><td>南向資金（當日 ${currentData.tradeDate} 滬＋深）</td><td class="num">${sb.valid ? `${sb.totalNetBil >= 0 ? "+" : ""}${fmt(sb.totalNetBil)} ${sb.currency}（滬 ${sb.shNetBil >= 0 ? "+" : ""}${sb.shNetBil} / 深 ${sb.szNetBil >= 0 ? "+" : ""}${sb.szNetBil}）` : fmt(null)}</td><td>${sb.valid ? (sb.source + (ev.isEventDay ? " ⚠️ 受換倉扭曲" : "")) : (sb.staleReason || "未能核實")}</td></tr>
+            <tr><td>南向資金（當日 ${currentData.tradeDate} 原始總額）</td><td class="num">${sb.valid ? `${fmtSigned(sb.totalNetBil)} ${sb.currency}（滬 ${fmtSigned(sb.shNetBil)} / 深 ${fmtSigned(sb.szNetBil)}）` : fmt(null)}</td><td>${sb.valid ? (sb.source + (ev.isEventDay ? " ⚠️ 事件日標註" : "")) : (sb.staleReason || "未能核實")}</td></tr>
           </tbody>
         </table></div>
+        ${etfDetailHtml}
       </div>
 
       <div class="card">
-        <h2>五維評分（完全公開公式，事件日降級／舊數據＆方向未明拒給分）</h2>
+        <h2>五維評分（定版鎖定透明公式：資金採分解口徑主分＋原始總額對照，不疊加事件日 ×0.5）</h2>
         <div class="table-wrap"><table>
-          <thead><tr><th>維度</th><th class="num">分數 (0–100)</th><th>計算公式與證據來源</th></tr></thead>
+          <thead><tr><th>維度</th><th class="num">主分 (0–100)</th><th class="num">原始對照</th><th>計算公式與證據來源</th></tr></thead>
           <tbody>
             ${res.scores.map(sc => `<tr>
-              <td><b>${sc.dim}</b>${sc.downgraded ? ' <span class="badge b-warn">事件日降級</span>' : ""}</td>
+              <td><b>${sc.dim}</b>${sc.tag ? ` <span class="badge b-accent">${sc.tag}</span>` : ""}</td>
               <td class="num">${sc.score != null ? `<b>${sc.score}</b>` : '<span class="tag-na">未能核實</span>'}</td>
+              <td class="num" style="color:var(--muted)">${sc.refScore != null ? sc.refScore : "—"}</td>
               <td style="color:var(--muted)">${sc.formula}</td>
             </tr>`).join("")}
           </tbody>
@@ -726,7 +802,7 @@ function renderAll() {
 
     const maxQty = Math.max(1, ...res.processed.map(z => z.qty || 0));
     document.getElementById("t2").innerHTML = `
-      <div class="notice">⚠️ <b>啟發式免責與封頂規則（V4.7）</b>：基準到達率封頂 85.0%，磁吸調整後硬封頂 <b>90.0%</b>；細貨區（佔比 &lt;5% 或 &lt;150 張）不獲正向磁吸加成。所有機率均未經回測，不代表發行商意圖。</div>
+      <div class="notice">⚠️ <b>啟發式免責與封頂規則（V4.7 定版）</b>：基準到達率封頂 85.0%，磁吸調整後硬封頂 <b>90.0%</b>；細貨區（佔比 &lt;5% 或 &lt;150 張）不獲正向磁吸加成。所有機率均未經回測，不代表發行商意圖。</div>
       ${!res.isFuturesEqUnit ? `<div class="notice-red">🚨 <b>街貨單位口徑警示（陷阱攔截）</b>：目前數據來源為 <b>${res.unitLabel}</b>，<b>並非</b>對沖期指張數。只有「區間佔比 %」具參考價值。</div>` : ""}
 
       <div class="grid-2">
@@ -788,7 +864,7 @@ function renderAll() {
     const nightGap = (f.nightClose != null && f.dayClose != null) ? +(f.nightClose - f.dayClose).toFixed(2) : null;
 
     document.getElementById("t3").innerHTML = `
-      ${ev.isEventDay ? `<div class="notice">⚠️ <b>事件日量能警示（${ev.eventLabel}）</b>：當日期指與大市成交量易受尾市換倉扭曲，解讀成交倍數及 OI 變化時請降權參考。</div>` : ""}
+      ${ev.isEventDay ? `<div class="notice">⚠️ <b>事件日量能標註（${ev.eventLabel}）</b>：當日期指與大市成交量易受尾市換倉扭曲，解讀成交倍數及 OI 變化時請配合換馬背景參考。</div>` : ""}
       <div class="card">
         <h2>期貨本身對期指走勢之影響（HKEX 官方日報＋etnet 實時）</h2>
         <div class="table-wrap"><table>
@@ -797,7 +873,7 @@ function renderAll() {
             <tr><td>日市基差（期指日市 − 現貨收市）</td><td class="num">${res.basis != null ? (res.basis >= 0 ? "+" : "") + fmt(res.basis) + " 點 (" + res.basisPct + "%)" : fmt(null)}</td><td>近 5 日均基差 ${fmt(f.avgBasis5d)}｜近 20 日均基差 ${fmt(f.avgBasis20d)}</td></tr>
             <tr><td>官方結算價 (${f.frontMonth || "當月"})</td><td class="num">${fmt(f.settlement)}</td><td>HKEX 日報日期：${f.hkexReportDate || "未能核實"}</td></tr>
             <tr><td>當月期指 OI 及單日增減</td><td class="num">${fmtInt(f.oi)}（${f.oiChg != null ? (f.oiChg >= 0 ? "+" : "") + fmtInt(f.oiChg) : "未能核實"}）</td><td><b>${res.oiEval.label}</b><br><span class="subtitle">${res.oiEval.detail}${f.noi ? `｜未平倉淨數(NOI): ${fmtInt(f.noi)}` : ""}</span></td></tr>
-            <tr><td>成交量 vs 20 日均量</td><td class="num">${fmtInt(f.volume)} / ${fmtInt(f.vol20Avg)}（${volRatio}）</td><td>下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}（>30% 屬轉倉期）${ev.isEventDay ? "｜⚠️ 事件日成交降權" : ""}</td></tr>
+            <tr><td>成交量 vs 20 日均量</td><td class="num">${fmtInt(f.volume)} / ${fmtInt(f.vol20Avg)}（${volRatio}）</td><td>下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}（>30% 屬轉倉期）${ev.isEventDay ? "｜⚠️ 事件日標註" : ""}</td></tr>
             <tr><td>夜期收市 vs 日市收市</td><td class="num">${nightGap != null ? (nightGap >= 0 ? "+" : "") + fmt(nightGap) + " 點" : fmt(null)}</td><td>夜期獨立口徑（${fmt(f.nightClose)}），不改變日線狀態機判定</td></tr>
           </tbody>
         </table></div>
@@ -834,24 +910,24 @@ function renderAll() {
     `;
 
     const traps = [
-      ["事件日降級處理（換馬／議息／結算）", !ev.isEventDay ? "ok" : "warn", ev.isEventDay ? `⚠️ 已降級：${ev.eventLabel}（資金分權重×0.5）` : "普通交易日"],
+      ["事件日標註與防重複打折", !ev.isEventDay ? "ok" : "warn", ev.isEventDay ? `⚠️ 已標註 ${ev.eventLabel}（僅標註，不與分解口徑疊加×0.5）` : "普通交易日"],
+      ["南向資金分解口徑（非ETF 100%＋ETF 20%）", (sb.valid && sb.etfBreakdownAvailable) ? "ok" : "fail", (sb.valid && sb.etfBreakdownAvailable) ? `有效淨流 ${sb.effectiveNetBil >= 0 ? "+" : ""}${sb.effectiveNetBil}${sb.currency}（對照原始總額 ${res.flowRawTotalScore} 分）` : "❌ 缺當日南向或 ETF 分解明細"],
       ["五口徑嚴格隔離（現貨/日市/結算/夜期/CFD）", "ok", "已分開標示"],
       ["無舊數據扮新（南向日期 == 交易日）", sb.valid ? "ok" : "fail", sb.valid ? `南向日期 ${sb.date} 與交易日一致` : `❌ ${sb.staleReason || "缺當日南向數據"}`],
       ["街貨日期標註，無舊數據扮新", currentData.cbbcDataDate ? "ok" : "fail", currentData.cbbcUpdatedAt || currentData.cbbcDataDate || "缺日期"],
       ["街貨單位一致性（對沖期指張數）", res.isFuturesEqUnit ? "ok" : "fail", res.isFuturesEqUnit ? "對沖期指張數口徑" : "❌ 非期指張數（現為萬股聚合）"],
       ["啟發式到達率封頂（≤90%）與細貨防誇大", "ok", "基準≤85%，磁吸≤90%，細貨區不加成"],
-      ["OI 四象限方向背離拒給分", "ok", res.oiEval.label],
-      ["雙軌對決防誇大（最近第一戰 vs 最大重貨）", "ok", res.duelMax?.asymmetricWarning ? "⚠️ 最大重貨對決距離不對稱，已警示" : "正常"]
+      ["OI 四象限方向背離拒給分", "ok", res.oiEval.label]
     ];
     document.getElementById("t5").innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <h2>V4.7 陷阱檢查清單</h2>
+          <h2>V4.7 定版陷阱檢查清單</h2>
           <div class="table-wrap"><table>
             <thead><tr><th>檢查項目</th><th class="num">結果</th><th>說明</th></tr></thead>
             <tbody>${traps.map(([t, st, note]) => {
               const cls = st === "ok" ? "b-bull" : (st === "warn" ? "b-warn" : "b-bear");
-              const lbl = st === "ok" ? "✅ 通過" : (st === "warn" ? "⚠️ 已降級" : "❌ 未通過/待核");
+              const lbl = st === "ok" ? "✅ 通過" : (st === "warn" ? "⚠️ 已標註" : "❌ 未通過/待核");
               return `<tr><td>${t}</td><td class="num"><span class="badge ${cls}">${lbl}</span></td><td style="color:var(--muted)">${note}</td></tr>`;
             }).join("")}</tbody>
           </table></div>
@@ -886,6 +962,16 @@ function renderAll() {
             <select id="histSelect">${historyDates.length ? historyDates.map(d => `<option value="${d}">${d}</option>`).join("") : '<option value="">暫無雲端歷史檔</option>'}</select>
             <button class="btn" onclick="loadHistoryDate()">載入選定日期</button>
           </div>
+          <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;" />
+          <h2>南向 ETF 淨流手動補充（僅於舊 JSON 未含 ETF 分解時使用）</h2>
+          <p class="subtitle">輸入當日十大活躍 ETF 合計淨流入／流出（例如 <code>-115.2</code> 億），即時按「非ETF 100%＋ETF 20%」重算主分。</p>
+          <div class="input-row">
+            <label class="field">當日 ETF 淨流（億，流出填負數）
+              <input type="number" id="etfOverrideIn" step="0.1" value="${manualEtfNetOverride ?? (sb.etfNetBil ?? "")}" />
+            </label>
+            <button class="btn btn-primary" onclick="applyManualEtf()">套用分解口徑</button>
+            <button class="btn" onclick="clearManualEtf()">清除手動值</button>
+          </div>
         </div>
         <div class="card">
           <h2>券商街貨表一鍵貼上解析（BOCI / UBS「對沖期指張數」）</h2>
@@ -905,6 +991,17 @@ function renderAll() {
 }
 
 function onEventModeChange(val) { manualEventOverride = val; renderAll(); }
+function applyManualEtf() {
+  const raw = document.getElementById("etfOverrideIn").value;
+  if (raw === "") { manualEtfNetOverride = null; }
+  else {
+    const v = parseFloat(raw);
+    if (!Number.isNaN(v)) manualEtfNetOverride = v;
+  }
+  renderAll();
+  document.querySelector('[data-tab="t1"]').click();
+}
+function clearManualEtf() { manualEtfNetOverride = null; renderAll(); }
 function applyLiveFutures() { const v = parseFloat(document.getElementById("liveFutIn").value); if (!Number.isNaN(v)) liveFuturesInput = v; renderAll(); }
 function toggleMissingBasis() { simulateMissingBasis = !simulateMissingBasis; renderAll(); }
 function copyReport() { navigator.clipboard?.writeText(document.getElementById("mdOut").textContent).then(() => alert("已複製六部分 Markdown 報告！")); }
@@ -912,10 +1009,10 @@ function downloadMarkdownReport() {
   const md = buildMarkdownReport(currentData, analyzeData(currentData, liveFuturesInput, simulateMissingBasis));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
-  a.download = `V47_Audit_Report_${currentData.tradeDate}.md`;
+  a.download = `V47Final_Audit_Report_${currentData.tradeDate}.md`;
   a.click();
 }
-function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; manualEventOverride = "auto"; renderAll(); }
+function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; manualEventOverride = "auto"; manualEtfNetOverride = null; renderAll(); }
 function fillPasteExample() { document.getElementById("pasteBox").value = "熊 22300-22399 480 +55\n熊 22200-22299 520 +110\n熊 22100-22199 610 +240\n牛 21600-21699 590 +130\n牛 21500-21599 720 +185"; }
 function parsePastedCBBC() {
   const raw = document.getElementById("pasteBox").value || "";
@@ -946,6 +1043,7 @@ async function tryLoadGitHubData(manual = false) {
     if (!r.ok) throw new Error("HTTP " + r.status);
     const json = await r.json();
     currentData = json;
+    manualEtfNetOverride = null;
     liveFuturesInput = json.futures?.nightClose ?? json.futures?.dayClose ?? null;
     try {
       const idxR = await fetch("./data/index.json?t=" + Date.now());
@@ -966,6 +1064,7 @@ async function loadHistoryDate() {
     const r = await fetch(`./data/${d}.json?t=` + Date.now());
     if (!r.ok) throw new Error("HTTP " + r.status);
     currentData = await r.json();
+    manualEtfNetOverride = null;
     renderAll();
   } catch (e) { alert("載入歷史檔失敗：" + e.message); }
 }
