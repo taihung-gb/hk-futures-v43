@@ -1,16 +1,16 @@
 {
   "schemaVersion": "V4.7-Final",
   "eventDay": {
-    "isEventDay": true,
-    "eventType": "index_rebalance",
-    "eventLabel": "指數換馬日（富時／標普季度調整＋四巫日）",
-    "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，僅作事件日扭曲標註（資金分改採非ETF 100%＋ETF 20% 分解口徑，絕不疊加乘 0.5 重複打折）。"
+    "isEventDay": false,
+    "eventType": "normal",
+    "eventLabel": "普通交易日",
+    "note": null
   },
   "mode": "github_auto",
-  "tradeDate": "2026-12-18",
-  "collectedAt": "2026-12-21 05:15 HKT",
+  "tradeDate": "2026-12-21",
+  "collectedAt": "2026-12-21 18:23 HKT",
   "cbbcDataDate": "2026-12-18",
-  "cbbcUpdatedAt": "2026-12-21 05:06 HKT",
+  "cbbcUpdatedAt": "2026-12-21 08:05 HKT",
   "completeness": {
     "verified": 88,
     "total": 88,
@@ -24,17 +24,17 @@
     }
   },
   "spot": {
-    "open": 22043.61,
-    "high": 22194.42,
-    "low": 21929.93,
-    "close": 22006.64,
-    "prevClose": 21872.67,
+    "open": 22037.53,
+    "high": 22242.07,
+    "low": 22037.53,
+    "close": 22214.8,
+    "prevClose": 22006.64,
     "source": "Yahoo Finance (yfinance ^HSI 日線)"
   },
   "futures": {
-    "dayClose": 22047.0,
+    "dayClose": 22208.0,
     "settlement": 22047.0,
-    "nightClose": 22055.0,
+    "nightClose": 22286.0,
     "oi": 140322,
     "oiChg": 5265,
     "noi": null,
@@ -49,85 +49,45 @@
     "source": "etnet期指(日市) + etnet期指(夜市) + HKEX官方日報(2026-12-18，回補20日)"
   },
   "indicators": {
-    "ema20": 22444.29,
-    "macdHist": -3.17,
-    "rsi14": 37.02,
-    "atr14": 348.72
+    "ema20": 22422.53,
+    "macdHist": 17.2,
+    "rsi14": 41.98,
+    "atr14": 340.66
   },
   "breadth": {
-    "up": 912,
-    "down": 935,
-    "unchanged": 366,
-    "noTrade": 580,
-    "upRatioPct": 49.4,
-    "updatedAt": "18/12/2026 16:40",
-    "source": "etnet 行業升跌一覽 (31行業加總)"
+    "up": 1025,
+    "down": 843,
+    "unchanged": 353,
+    "noTrade": 537,
+    "upRatioPct": 54.9,
+    "updatedAt": "21/12/2026 16:40",
+    "source": "etnet 行業升跌一覽 (30行業加總)"
   },
   "southbound": {
-    "date": "2026-12-18",
-    "shNetBil": -63.08,
-    "szNetBil": -63.41,
-    "totalNetBil": -126.49,
+    "date": "2026-12-21",
+    "shNetBil": 14.79,
+    "szNetBil": -1.28,
+    "totalNetBil": 13.51,
     "etfBreakdownAvailable": true,
-    "etfNetBil": -113.7,
-    "nonEtfNetBil": -12.79,
-    "effectiveNetBil": -35.53,
+    "etfNetBil": 10.39,
+    "nonEtfNetBil": 3.12,
+    "effectiveNetBil": 5.2,
     "etfItems": [
       {
         "channel": "SSE",
         "code": "02800",
         "name": "TRACKER FUND",
-        "buyBil": 0.01,
-        "sellBil": 44.06,
-        "netBil": -44.05
-      },
-      {
-        "channel": "SSE",
-        "code": "02828",
-        "name": "HSCEI ETF",
-        "buyBil": 0.0,
-        "sellBil": 18.92,
-        "netBil": -18.92
-      },
-      {
-        "channel": "SSE",
-        "code": "03033",
-        "name": "CSOP HS TECH",
-        "buyBil": 0.14,
-        "sellBil": 11.44,
-        "netBil": -11.3
-      },
-      {
-        "channel": "SZSE",
-        "code": "02800",
-        "name": "TRACKER FUND",
-        "buyBil": 0.0,
-        "sellBil": 25.91,
-        "netBil": -25.91
-      },
-      {
-        "channel": "SZSE",
-        "code": "03033",
-        "name": "CSOP HS TECH",
-        "buyBil": 0.03,
-        "sellBil": 13.56,
-        "netBil": -13.52
+        "buyBil": 10.39,
+        "sellBil": 0.01,
+        "netBil": 10.39
       }
     ],
     "currency": "億港元",
     "isStale": false,
     "staleNote": null,
-    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-18 億港元）"
+    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-21 億港元）"
   },
   "ohlcv": [
-    {
-      "date": "2026-10-26",
-      "open": 23156.96,
-      "high": 23259.13,
-      "low": 23009.79,
-      "close": 23211.81,
-      "volume": 2494900000
-    },
     {
       "date": "2026-10-27",
       "open": 23260.14,
@@ -439,6 +399,14 @@
       "low": 21929.93,
       "close": 22006.64,
       "volume": 3224800000
+    },
+    {
+      "date": "2026-12-21",
+      "open": 22037.53,
+      "high": 22242.07,
+      "low": 22037.53,
+      "close": 22214.8,
+      "volume": 0
     }
   ],
   "cbbc": {

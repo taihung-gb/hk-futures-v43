@@ -1,68 +1,617 @@
 {
-  "schemaVersion": "V4.3",
+  "schemaVersion": "V4.7-Final",
+  "eventDay": {
+    "isEventDay": false,
+    "eventType": "normal",
+    "eventLabel": "普通交易日",
+    "note": null
+  },
   "mode": "github_auto",
   "tradeDate": "2026-12-21",
-  "collectedAt": "2026-12-21 03:58 HKT",
-  "cbbcDataDate": null,
-  "cbbcUpdatedAt": null,
+  "collectedAt": "2026-12-21 18:23 HKT",
+  "cbbcDataDate": "2026-12-18",
+  "cbbcUpdatedAt": "2026-12-21 08:05 HKT",
   "completeness": {
-    "verified": 10,
-    "total": 88
+    "verified": 88,
+    "total": 88,
+    "breakdown": {
+      "spot_ohlcv": 16,
+      "indicators": 12,
+      "futures_oi": 34,
+      "cbbc": 14,
+      "breadth": 6,
+      "southbound": 6
+    }
   },
   "spot": {
-    "open": null,
-    "high": null,
-    "low": null,
-    "close": null,
-    "prevClose": null,
-    "source": "未能核實"
+    "open": 22037.53,
+    "high": 22242.07,
+    "low": 22037.53,
+    "close": 22214.8,
+    "prevClose": 22006.64,
+    "source": "Yahoo Finance (yfinance ^HSI 日線)"
   },
   "futures": {
-    "dayClose": 22047.0,
-    "settlement": null,
-    "nightClose": null,
-    "oi": null,
-    "oiChg": null,
-    "volume": null,
-    "vol20Avg": null,
-    "nextMonthOiRatio": null,
-    "source": "etnet 期指行情"
+    "dayClose": 22208.0,
+    "settlement": 22047.0,
+    "nightClose": 22286.0,
+    "oi": 140322,
+    "oiChg": 5265,
+    "noi": null,
+    "volume": 98359,
+    "vol20Avg": 89140,
+    "volSampleDays": 20,
+    "avgBasis5d": 16.83,
+    "avgBasis20d": -7.92,
+    "nextMonthOiRatio": 9.5,
+    "frontMonth": "DEC-26",
+    "hkexReportDate": "2026-12-18",
+    "source": "etnet期指(日市) + etnet期指(夜市) + HKEX官方日報(2026-12-18，回補20日)"
   },
   "indicators": {
-    "ema20": null,
-    "macdHist": null,
-    "rsi14": null,
-    "atr14": null
+    "ema20": 22422.53,
+    "macdHist": 17.2,
+    "rsi14": 41.98,
+    "atr14": 340.66
   },
-  "ohlcv": [],
-  "cbbc": {
-    "source": "未能核實",
-    "zones": []
+  "breadth": {
+    "up": 1025,
+    "down": 843,
+    "unchanged": 353,
+    "noTrade": 537,
+    "upRatioPct": 54.9,
+    "updatedAt": "21/12/2026 16:40",
+    "source": "etnet 行業升跌一覽 (30行業加總)"
   },
-  "unverified": [
+  "southbound": {
+    "date": "2026-12-21",
+    "shNetBil": 14.79,
+    "szNetBil": -1.28,
+    "totalNetBil": 13.51,
+    "etfBreakdownAvailable": true,
+    "etfNetBil": 10.39,
+    "nonEtfNetBil": 3.12,
+    "effectiveNetBil": 5.2,
+    "etfItems": [
+      {
+        "channel": "SSE",
+        "code": "02800",
+        "name": "TRACKER FUND",
+        "buyBil": 10.39,
+        "sellBil": 0.01,
+        "netBil": 10.39
+      }
+    ],
+    "currency": "億港元",
+    "isStale": false,
+    "staleNote": null,
+    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-21 億港元）"
+  },
+  "ohlcv": [
     {
-      "item": "恒生指數日線 OHLCV",
-      "tried": [
-        "Yahoo Finance ^HSI 失敗 (HTTP 429)",
-        "etnet 恒指日線"
-      ],
-      "reason": "未能核實"
+      "date": "2026-10-27",
+      "open": 23260.14,
+      "high": 23313.92,
+      "low": 22983.99,
+      "close": 23041.32,
+      "volume": 2842500000
     },
     {
-      "item": "當月期指未平倉量 (OI) 及轉倉比例",
-      "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 衍生產品日報 (https://www.hkex.com.hk/Market-Data/Statistics/Derivatives-Market/Daily-Market-Reports?sc_lang=zh-HK)"
-      ],
-      "reason": "需 HKEX 盤後日報 PDF/CSV 解析，暫未能核實"
+      "date": "2026-10-28",
+      "open": 23083.99,
+      "high": 23157.4,
+      "low": 23023.04,
+      "close": 23094.83,
+      "volume": 2397000000
     },
     {
-      "item": "牛熊證 100 點區間街貨分佈",
-      "tried": [
-        "法興 SG (https://hk.warrants.com/tc/cbbc/cbbc-distribution)",
-        "AASTOCKS (http://www.aastocks.com/tc/cbbc/distribution.aspx)"
-      ],
-      "reason": "發行商／財經網對海外雲端 IP 有限制，未能核實（可在網頁分頁⑦手動貼上）"
+      "date": "2026-10-29",
+      "open": 23088.14,
+      "high": 23184.09,
+      "low": 22928.27,
+      "close": 22958.65,
+      "volume": 2958500000
+    },
+    {
+      "date": "2026-10-30",
+      "open": 23011.29,
+      "high": 23400.02,
+      "low": 22947.96,
+      "close": 23294.42,
+      "volume": 3936600000
+    },
+    {
+      "date": "2026-11-02",
+      "open": 23301.74,
+      "high": 23543.3,
+      "low": 23271.26,
+      "close": 23393.32,
+      "volume": 3652700000
+    },
+    {
+      "date": "2026-11-03",
+      "open": 23469.64,
+      "high": 23549.31,
+      "low": 23347.03,
+      "close": 23525.97,
+      "volume": 3371400000
+    },
+    {
+      "date": "2026-11-04",
+      "open": 23451.79,
+      "high": 23919.5,
+      "low": 23385.29,
+      "close": 23919.5,
+      "volume": 3385400000
+    },
+    {
+      "date": "2026-11-05",
+      "open": 24316.94,
+      "high": 24871.92,
+      "low": 24281.77,
+      "close": 24796.98,
+      "volume": 5220500000
+    },
+    {
+      "date": "2026-11-06",
+      "open": 24404.62,
+      "high": 24740.18,
+      "low": 24349.3,
+      "close": 24481.86,
+      "volume": 3440200000
+    },
+    {
+      "date": "2026-11-09",
+      "open": 24625.71,
+      "high": 24738.88,
+      "low": 24421.11,
+      "close": 24448.95,
+      "volume": 2406000000
+    },
+    {
+      "date": "2026-11-10",
+      "open": 24621.13,
+      "high": 24675.53,
+      "low": 24471.5,
+      "close": 24557.04,
+      "volume": 2586700000
+    },
+    {
+      "date": "2026-11-11",
+      "open": 24354.19,
+      "high": 24430.69,
+      "low": 24268.96,
+      "close": 24315.92,
+      "volume": 2417200000
+    },
+    {
+      "date": "2026-11-12",
+      "open": 24121.4,
+      "high": 24132.2,
+      "low": 23942.74,
+      "close": 24008.55,
+      "volume": 2809900000
+    },
+    {
+      "date": "2026-11-13",
+      "open": 23871.91,
+      "high": 23930.13,
+      "low": 23595.36,
+      "close": 23637.6,
+      "volume": 2915600000
+    },
+    {
+      "date": "2026-11-16",
+      "open": 23708.6,
+      "high": 23894.01,
+      "low": 23649.1,
+      "close": 23753.84,
+      "volume": 2695100000
+    },
+    {
+      "date": "2026-11-17",
+      "open": 23521.16,
+      "high": 23626.02,
+      "low": 23369.32,
+      "close": 23508.17,
+      "volume": 2997300000
+    },
+    {
+      "date": "2026-11-18",
+      "open": 23428.72,
+      "high": 23436.97,
+      "low": 23208.13,
+      "close": 23294.75,
+      "volume": 2944300000
+    },
+    {
+      "date": "2026-11-19",
+      "open": 23049.65,
+      "high": 23049.65,
+      "low": 22772.21,
+      "close": 22841.62,
+      "volume": 3392300000
+    },
+    {
+      "date": "2026-11-20",
+      "open": 22482.39,
+      "high": 22593.51,
+      "low": 22307.42,
+      "close": 22410.8,
+      "volume": 3841700000
+    },
+    {
+      "date": "2026-11-23",
+      "open": 22168.19,
+      "high": 22436.18,
+      "low": 21998.05,
+      "close": 22383.74,
+      "volume": 3452600000
+    },
+    {
+      "date": "2026-11-24",
+      "open": 22627.29,
+      "high": 22647.5,
+      "low": 22183.16,
+      "close": 22219.65,
+      "volume": 3603100000
+    },
+    {
+      "date": "2026-11-25",
+      "open": 22252.81,
+      "high": 22507.83,
+      "low": 21915.88,
+      "close": 21966.01,
+      "volume": 3648600000
+    },
+    {
+      "date": "2026-11-26",
+      "open": 22234.89,
+      "high": 22543.75,
+      "low": 22217.01,
+      "close": 22226.88,
+      "volume": 2819100000
+    },
+    {
+      "date": "2026-11-27",
+      "open": 22263.7,
+      "high": 22781.03,
+      "low": 22263.7,
+      "close": 22694.77,
+      "volume": 3892100000
+    },
+    {
+      "date": "2026-11-30",
+      "open": 22808.02,
+      "high": 22949.09,
+      "low": 22703.96,
+      "close": 22902.43,
+      "volume": 5700100000
+    },
+    {
+      "date": "2026-12-01",
+      "open": 22640.95,
+      "high": 22805.43,
+      "low": 22596.77,
+      "close": 22800.89,
+      "volume": 3282300000
+    },
+    {
+      "date": "2026-12-02",
+      "open": 22635.02,
+      "high": 22721.59,
+      "low": 22466.87,
+      "close": 22663.35,
+      "volume": 2752200000
+    },
+    {
+      "date": "2026-12-03",
+      "open": 22692.47,
+      "high": 22711.45,
+      "low": 22432.69,
+      "close": 22536.62,
+      "volume": 2549000000
+    },
+    {
+      "date": "2026-12-04",
+      "open": 22461.09,
+      "high": 22590.36,
+      "low": 22223.08,
+      "close": 22272.52,
+      "volume": 3399600000
+    },
+    {
+      "date": "2026-12-07",
+      "open": 22337.25,
+      "high": 22544.39,
+      "low": 22206.53,
+      "close": 22351.86,
+      "volume": 2876700000
+    },
+    {
+      "date": "2026-12-08",
+      "open": 22398.4,
+      "high": 22612.6,
+      "low": 22315.63,
+      "close": 22552.78,
+      "volume": 2577000000
+    },
+    {
+      "date": "2026-12-09",
+      "open": 22408.6,
+      "high": 22453.09,
+      "low": 22294.89,
+      "close": 22443.29,
+      "volume": 2421100000
+    },
+    {
+      "date": "2026-12-10",
+      "open": 22348.38,
+      "high": 22550.9,
+      "low": 22309.83,
+      "close": 22424.43,
+      "volume": 2468200000
+    },
+    {
+      "date": "2026-12-11",
+      "open": 22044.12,
+      "high": 22278.24,
+      "low": 21892.99,
+      "close": 22227.41,
+      "volume": 3185400000
+    },
+    {
+      "date": "2026-12-14",
+      "open": 22388.17,
+      "high": 22391.32,
+      "low": 22231.65,
+      "close": 22332.37,
+      "volume": 2701300000
+    },
+    {
+      "date": "2026-12-15",
+      "open": 22050.17,
+      "high": 22167.57,
+      "low": 22010.56,
+      "close": 22126.36,
+      "volume": 2496400000
+    },
+    {
+      "date": "2026-12-16",
+      "open": 21807.98,
+      "high": 22004.6,
+      "low": 21714.37,
+      "close": 21956.81,
+      "volume": 2280700000
+    },
+    {
+      "date": "2026-12-17",
+      "open": 21842.3,
+      "high": 21928.18,
+      "low": 21757.25,
+      "close": 21872.67,
+      "volume": 2271400000
+    },
+    {
+      "date": "2026-12-18",
+      "open": 22043.61,
+      "high": 22194.42,
+      "low": 21929.93,
+      "close": 22006.64,
+      "volume": 3224800000
+    },
+    {
+      "date": "2026-12-21",
+      "open": 22037.53,
+      "high": 22242.07,
+      "low": 22037.53,
+      "close": 22214.8,
+      "volume": 0
     }
-  ]
+  ],
+  "cbbc": {
+    "source": "中銀國際 BOCI 恒指牛熊證街貨分佈圖（對沖期指張數）",
+    "unitType": "futures_equivalent",
+    "unitLabel": "張(對沖期指)",
+    "hasDailyChg": true,
+    "zones": [
+      {
+        "type": "bear",
+        "low": 23500,
+        "high": 23599,
+        "qty": 106.4,
+        "chg": 9.0
+      },
+      {
+        "type": "bear",
+        "low": 23400,
+        "high": 23499,
+        "qty": 104.1,
+        "chg": 3.0
+      },
+      {
+        "type": "bear",
+        "low": 23300,
+        "high": 23399,
+        "qty": 29.4,
+        "chg": -2.0
+      },
+      {
+        "type": "bear",
+        "low": 23200,
+        "high": 23299,
+        "qty": 155.1,
+        "chg": 13.0
+      },
+      {
+        "type": "bear",
+        "low": 23100,
+        "high": 23199,
+        "qty": 52.4,
+        "chg": -6.0
+      },
+      {
+        "type": "bear",
+        "low": 23000,
+        "high": 23099,
+        "qty": 301.2,
+        "chg": 18.0
+      },
+      {
+        "type": "bear",
+        "low": 22900,
+        "high": 22999,
+        "qty": 160.2,
+        "chg": 18.0
+      },
+      {
+        "type": "bear",
+        "low": 22800,
+        "high": 22899,
+        "qty": 232.1,
+        "chg": 59.0
+      },
+      {
+        "type": "bear",
+        "low": 22700,
+        "high": 22799,
+        "qty": 367.8,
+        "chg": -24.0
+      },
+      {
+        "type": "bear",
+        "low": 22600,
+        "high": 22699,
+        "qty": 377.8,
+        "chg": 79.0
+      },
+      {
+        "type": "bear",
+        "low": 22500,
+        "high": 22599,
+        "qty": 458.9,
+        "chg": 285.0
+      },
+      {
+        "type": "bear",
+        "low": 22400,
+        "high": 22499,
+        "qty": 1083.0,
+        "chg": 274.0
+      },
+      {
+        "type": "bear",
+        "low": 22300,
+        "high": 22399,
+        "qty": 271.1,
+        "chg": 48.0
+      },
+      {
+        "type": "bear",
+        "low": 22200,
+        "high": 22299,
+        "qty": 213.1,
+        "chg": 120.0
+      },
+      {
+        "type": "bull",
+        "low": 21900,
+        "high": 21999,
+        "qty": 80.4,
+        "chg": 80.0
+      },
+      {
+        "type": "bull",
+        "low": 21800,
+        "high": 21899,
+        "qty": 115.9,
+        "chg": 116.0
+      },
+      {
+        "type": "bull",
+        "low": 21700,
+        "high": 21799,
+        "qty": 501.6,
+        "chg": 69.0
+      },
+      {
+        "type": "bull",
+        "low": 21600,
+        "high": 21699,
+        "qty": 605.5,
+        "chg": -90.0
+      },
+      {
+        "type": "bull",
+        "low": 21500,
+        "high": 21599,
+        "qty": 905.3,
+        "chg": -195.0
+      },
+      {
+        "type": "bull",
+        "low": 21400,
+        "high": 21499,
+        "qty": 646.6,
+        "chg": -38.0
+      },
+      {
+        "type": "bull",
+        "low": 21300,
+        "high": 21399,
+        "qty": 618.2,
+        "chg": -63.0
+      },
+      {
+        "type": "bull",
+        "low": 21200,
+        "high": 21299,
+        "qty": 371.3,
+        "chg": -61.0
+      },
+      {
+        "type": "bull",
+        "low": 21100,
+        "high": 21199,
+        "qty": 184.9,
+        "chg": -91.0
+      },
+      {
+        "type": "bull",
+        "low": 21000,
+        "high": 21099,
+        "qty": 282.6,
+        "chg": -46.0
+      },
+      {
+        "type": "bull",
+        "low": 20900,
+        "high": 20999,
+        "qty": 94.8,
+        "chg": -4.0
+      },
+      {
+        "type": "bull",
+        "low": 20800,
+        "high": 20899,
+        "qty": 57.0,
+        "chg": -15.0
+      },
+      {
+        "type": "bull",
+        "low": 20700,
+        "high": 20799,
+        "qty": 58.4,
+        "chg": -6.0
+      },
+      {
+        "type": "bull",
+        "low": 20600,
+        "high": 20699,
+        "qty": 86.1,
+        "chg": -4.0
+      }
+    ]
+  },
+  "unverified": []
 }
