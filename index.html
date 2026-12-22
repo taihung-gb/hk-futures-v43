@@ -1091,6 +1091,8 @@ function formatCompactJsonText(obj) {
 function buildCompactAiJson(data, res) {
   const fullText = JSON.stringify(data, null, 2);
   const ohlcvCount = Array.isArray(data.ohlcv) ? data.ohlcv.length : 0;
+  const latestOhlcv = ohlcvCount > 0 ? data.ohlcv[ohlcvCount - 1] : null;
+  const latestOhlcvVolume = (latestOhlcv && latestOhlcv.volume !== undefined) ? latestOhlcv.volume : null;
 
   const clone = structuredClone(data);
   delete clone.ohlcv;
@@ -1119,6 +1121,7 @@ function buildCompactAiJson(data, res) {
   clone._compactMeta = {
     ohlcvOmitted: true,
     ohlcvDaysCount: ohlcvCount,
+    latestOhlcvVolume: latestOhlcvVolume,
     preservedSections: ["spot", "indicators", "futures", "cbbc.zones", "southbound", "breadth", "unverified"]
   };
 
