@@ -123,6 +123,28 @@
     padding: 14px; overflow-x: auto; white-space: pre-wrap; font-family: var(--mono); font-size: 0.8rem;
   }
   .tag-na { color: var(--muted); font-style: italic; }
+
+  .btn-ai {
+    background: linear-gradient(135deg, #10b981, #0ea5e9);
+    color: #031525;
+    border-color: transparent;
+  }
+  .btn-ai:hover { color: #031525; opacity: 0.92; border-color: transparent; }
+  .toast {
+    position: fixed; bottom: 20px; right: 20px; z-index: 9999;
+    background: #0b1f3a; color: #e2e8f0; border: 1px solid var(--bull);
+    padding: 10px 16px; border-radius: 10px; font-size: 0.84rem;
+    box-shadow: 0 10px 28px rgba(0, 0, 0, 0.55);
+    opacity: 0; transform: translateY(10px); pointer-events: none;
+    transition: opacity 0.2s ease, transform 0.2s ease;
+    max-width: min(92vw, 460px);
+  }
+  .toast.show { opacity: 1; transform: translateY(0); }
+  .size-pill {
+    display: inline-block; font-family: var(--mono); font-size: 0.76rem;
+    padding: 2px 8px; border-radius: 6px; background: var(--panel2);
+    border: 1px solid var(--border); color: var(--muted);
+  }
 </style>
 </head>
 <body>
@@ -136,9 +158,11 @@
         <div class="subtitle">資金分鎖定「分解口徑（非ETF 100%＋ETF 20%）×0.35」為主分、原始總額分並列對照；事件日僅作標註不疊加 ×0.5。</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
+        <button class="btn btn-ai" onclick="copyAiBundle()">🤖 一鍵複製：精簡 JSON＋報告</button>
+        <button class="btn" onclick="copyCompactJson()">📋 精簡 JSON（去 OHLCV）</button>
         <button class="btn" onclick="tryLoadGitHubData(true)">🔄 讀取最新 GitHub 數據</button>
         <button class="btn" onclick="loadBenchmarkData()">🧪 切換 2026-12-17 驗收基準</button>
-        <button class="btn btn-primary" onclick="downloadMarkdownReport()">⬇️ 下載六部分報告 (.md)</button>
+        <button class="btn btn-primary" onclick="downloadMarkdownReport()">⬇️ 下載報告 (.md)</button>
       </div>
     </div>
     <div class="kpi-grid" id="topKpis"></div>
@@ -163,6 +187,7 @@
   <section id="t6" class="tab-panel"></section>
   <section id="t7" class="tab-panel"></section>
 </div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
 
 <script>
 const BENCHMARK_20261217 = {
@@ -942,17 +967,32 @@ function renderAll() {
     `;
 
     const md = buildMarkdownReport(currentData, res);
+    const compactInfo = buildCompactAiJson(currentData, res);
     document.getElementById("t6").innerHTML = `
       <div class="card">
-        <h2>固定六部分 Markdown 審計報告</h2>
-        <div style="display:flex;gap:8px;margin-bottom:10px;">
-          <button class="btn btn-primary" onclick="copyReport()">📋 一鍵複製 Markdown</button>
-          <button class="btn" onclick="downloadMarkdownReport()">⬇️ 下載 .md 檔案</button>
+        <h2>固定六部分 Markdown 審計報告 & AI 交叉審查一鍵複製</h2>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;margin-bottom:10px;align-items:center;">
+          <button class="btn btn-ai" onclick="copyAiBundle()">🤖 一鍵複製：精簡 JSON＋報告</button>
+          <button class="btn" onclick="copyCompactJson()">📋 複製精簡 JSON（去 OHLCV）</button>
+          <button class="btn btn-primary" onclick="copyReport()">📄 僅複製 Markdown 報告</button>
+          <button class="btn" onclick="downloadMarkdownReport()">⬇️ 下載 .md</button>
+          <button class="btn" onclick="downloadCompactJson()">⬇️ 下載精簡 .json</button>
+        </div>
+        <div style="margin-bottom:10px;display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <span class="size-pill">完整 JSON：${compactInfo.fullKb} KB（含 ${compactInfo.ohlcvCount} 日 OHLCV）</span>
+          <span class="size-pill" style="color:var(--bull);border-color:rgba(16,185,129,.4);">精簡 JSON：${compactInfo.compactKb} KB（縮減 ${compactInfo.savedPct}%）</span>
+          <span class="size-pill">100% 保留：spot / indicators / futures / cbbc.zones / southbound / breadth / unverified</span>
         </div>
         <pre id="mdOut" class="md-box"></pre>
       </div>
+
+      <div class="card">
+        <h2>AI 分析版精簡 JSON 預覽（已自動剔除 ohlcv 歷史 K 線陣列）</h2>
+        <pre id="compactJsonOut" class="md-box" style="max-height:420px;overflow-y:auto;"></pre>
+      </div>
     `;
     document.getElementById("mdOut").textContent = md;
+    document.getElementById("compactJsonOut").textContent = compactInfo.text;
 
     document.getElementById("t7").innerHTML = `
       <div class="grid-2">
@@ -1004,12 +1044,153 @@ function applyManualEtf() {
 function clearManualEtf() { manualEtfNetOverride = null; renderAll(); }
 function applyLiveFutures() { const v = parseFloat(document.getElementById("liveFutIn").value); if (!Number.isNaN(v)) liveFuturesInput = v; renderAll(); }
 function toggleMissingBasis() { simulateMissingBasis = !simulateMissingBasis; renderAll(); }
-function copyReport() { navigator.clipboard?.writeText(document.getElementById("mdOut").textContent).then(() => alert("已複製六部分 Markdown 報告！")); }
+let toastTimer = null;
+function showToast(msg) {
+  const el = document.getElementById("toast");
+  if (!el) { alert(msg); return; }
+  el.textContent = msg;
+  el.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => el.classList.remove("show"), 3800);
+}
+
+async function copyTextToClipboard(text) {
+  try {
+    if (navigator.clipboard && window.isSecureContext) {
+      await navigator.clipboard.writeText(text);
+      return true;
+    }
+  } catch (_) {}
+  try {
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.setAttribute("readonly", "");
+    ta.style.position = "fixed";
+    ta.style.top = "-9999px";
+    ta.style.left = "-9999px";
+    document.body.appendChild(ta);
+    ta.focus();
+    ta.select();
+    ta.setSelectionRange(0, text.length);
+    const ok = document.execCommand("copy");
+    document.body.removeChild(ta);
+    return ok;
+  } catch (_) {
+    return false;
+  }
+}
+
+function formatCompactJsonText(obj) {
+  // 標準 2 格縮排，並將陣列內嘅短物件（例如 cbbc.zones 每格牛熊區、etfItems）壓成單行，大幅減少行數又保持 100% 合法 JSON
+  const pretty = JSON.stringify(obj, null, 2);
+  return pretty.replace(/\{\n\s+("type":|"channel":)([^\{\}]+?)\n\s+\}/g, (match) => {
+    return match.replace(/\n\s+/g, " ").replace(/\{\s+/, "{ ").replace(/\s+\}/, " }");
+  });
+}
+
+function buildCompactAiJson(data, res) {
+  const fullText = JSON.stringify(data, null, 2);
+  const ohlcvCount = Array.isArray(data.ohlcv) ? data.ohlcv.length : 0;
+
+  const clone = structuredClone(data);
+  delete clone.ohlcv;
+
+  // 若用戶於前端手動補入 ETF 淨流或覆寫事件日，同步寫入精簡 JSON，確保與報告口徑一致
+  if (manualEtfNetOverride != null && !Number.isNaN(manualEtfNetOverride) && clone.southbound) {
+    clone.southbound = {
+      ...clone.southbound,
+      etfBreakdownAvailable: true,
+      etfNetBil: res.sb.etfNetBil,
+      nonEtfNetBil: res.sb.nonEtfNetBil,
+      effectiveNetBil: res.sb.effectiveNetBil,
+      manualEtfOverrideApplied: true
+    };
+  }
+  if (manualEventOverride !== "auto") {
+    clone.eventDay = {
+      isEventDay: res.eventInfo.isEventDay,
+      eventType: res.eventInfo.eventType,
+      eventLabel: res.eventInfo.eventLabel,
+      note: res.eventInfo.note,
+      manualOverride: manualEventOverride
+    };
+  }
+
+  clone._compactMeta = {
+    ohlcvOmitted: true,
+    ohlcvDaysCount: ohlcvCount,
+    preservedSections: ["spot", "indicators", "futures", "cbbc.zones", "southbound", "breadth", "unverified"]
+  };
+
+  const compactText = formatCompactJsonText(clone);
+  const fullBytes = new Blob([fullText]).size;
+  const compactBytes = new Blob([compactText]).size;
+  const savedPct = fullBytes > 0 ? Math.max(0, Math.round((1 - compactBytes / fullBytes) * 100)) : 0;
+
+  return {
+    obj: clone,
+    text: compactText,
+    ohlcvCount,
+    fullKb: (fullBytes / 1024).toFixed(1),
+    compactKb: (compactBytes / 1024).toFixed(1),
+    savedPct
+  };
+}
+
+async function copyReport() {
+  const res = analyzeData(currentData, liveFuturesInput, simulateMissingBasis);
+  const md = buildMarkdownReport(currentData, res);
+  const ok = await copyTextToClipboard(md);
+  showToast(ok ? "✅ 已複製六部分 Markdown 審計報告！" : "⚠️ 複製失敗，請於分頁⑥手動全選複製。");
+}
+
+async function copyCompactJson() {
+  const res = analyzeData(currentData, liveFuturesInput, simulateMissingBasis);
+  const info = buildCompactAiJson(currentData, res);
+  const ok = await copyTextToClipboard(info.text);
+  showToast(
+    ok
+      ? `✅ 已複製精簡 JSON！（已剔除 ${info.ohlcvCount} 日 OHLCV，${info.fullKb} KB → ${info.compactKb} KB，縮減 ${info.savedPct}%）`
+      : "⚠️ 複製失敗，請於分頁⑥預覽框手動全選複製。"
+  );
+}
+
+async function copyAiBundle() {
+  const res = analyzeData(currentData, liveFuturesInput, simulateMissingBasis);
+  const md = buildMarkdownReport(currentData, res);
+  const info = buildCompactAiJson(currentData, res);
+  const bundle = [
+    md,
+    "",
+    "---",
+    "",
+    `## 附錄：AI 分析版精簡 JSON（${currentData.tradeDate}，已剔除 ${info.ohlcvCount} 日 ohlcv）`,
+    "```json",
+    info.text,
+    "```"
+  ].join("\n");
+  const ok = await copyTextToClipboard(bundle);
+  showToast(
+    ok
+      ? `✅ 已一鍵複製「報告摘要＋精簡 JSON」！（JSON 縮減 ${info.savedPct}%，可直接貼俾 AI 交叉審查）`
+      : "⚠️ 複製失敗，請於分頁⑥手動複製。"
+  );
+}
+
 function downloadMarkdownReport() {
   const md = buildMarkdownReport(currentData, analyzeData(currentData, liveFuturesInput, simulateMissingBasis));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
   a.download = `V47Final_Audit_Report_${currentData.tradeDate}.md`;
+  a.click();
+}
+
+function downloadCompactJson() {
+  const res = analyzeData(currentData, liveFuturesInput, simulateMissingBasis);
+  const info = buildCompactAiJson(currentData, res);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([info.text], { type: "application/json;charset=utf-8" }));
+  a.download = `V47Final_Compact_${currentData.tradeDate}.json`;
   a.click();
 }
 function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; manualEventOverride = "auto"; manualEtfNetOverride = null; renderAll(); }
