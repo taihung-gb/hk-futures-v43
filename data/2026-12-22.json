@@ -8,9 +8,9 @@
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-22",
-  "collectedAt": "2026-12-22 18:17 HKT",
-  "cbbcDataDate": "2026-12-21",
-  "cbbcUpdatedAt": "2026-12-22 08:05 HKT",
+  "collectedAt": "2026-12-22 23:13 HKT",
+  "cbbcDataDate": "2026-12-22",
+  "cbbcUpdatedAt": "2026-12-22 22:05 HKT",
   "completeness": {
     "verified": 74,
     "total": 88,
@@ -33,20 +33,20 @@
   },
   "futures": {
     "dayClose": null,
-    "settlement": 22208.0,
-    "nightClose": 22055.0,
-    "oi": 138809,
-    "oiChg": -1513,
+    "settlement": 22289.0,
+    "nightClose": 22243.0,
+    "oi": 132255,
+    "oiChg": -6554,
     "noi": null,
-    "volume": 72342,
-    "vol20Avg": 86096,
+    "volume": 74201,
+    "vol20Avg": 81949,
     "volSampleDays": 20,
-    "avgBasis5d": 22.94,
-    "avgBasis20d": -7.63,
-    "nextMonthOiRatio": 10.0,
+    "avgBasis5d": 28.88,
+    "avgBasis20d": -4.38,
+    "nextMonthOiRatio": 15.0,
     "frontMonth": "DEC-26",
-    "hkexReportDate": "2026-12-21",
-    "source": "HKEX官方日報(2026-12-21，回補20日)"
+    "hkexReportDate": "2026-12-22",
+    "source": "HKEX官方日報(2026-12-22，回補20日)"
   },
   "indicators": {
     "ema20": 22404.25,
@@ -408,199 +408,199 @@
     "zones": [
       {
         "type": "bear",
+        "low": 23600,
+        "high": 23699,
+        "qty": 413.7,
+        "chg": 5.0
+      },
+      {
+        "type": "bear",
         "low": 23500,
         "high": 23599,
-        "qty": 111.3,
-        "chg": 5.0
+        "qty": 112.3,
+        "chg": 1.0
       },
       {
         "type": "bear",
         "low": 23400,
         "high": 23499,
-        "qty": 110.8,
-        "chg": 7.0
+        "qty": 112.6,
+        "chg": 2.0
       },
       {
         "type": "bear",
         "low": 23300,
         "high": 23399,
-        "qty": 27.8,
+        "qty": 26.0,
         "chg": -2.0
       },
       {
         "type": "bear",
         "low": 23200,
         "high": 23299,
-        "qty": 167.5,
-        "chg": 12.0
+        "qty": 222.2,
+        "chg": 55.0
       },
       {
         "type": "bear",
         "low": 23100,
         "high": 23199,
-        "qty": 66.0,
-        "chg": 14.0
+        "qty": 89.1,
+        "chg": 23.0
       },
       {
         "type": "bear",
         "low": 23000,
         "high": 23099,
-        "qty": 247.2,
-        "chg": -54.0
+        "qty": 286.0,
+        "chg": 39.0
       },
       {
         "type": "bear",
         "low": 22900,
         "high": 22999,
-        "qty": 265.5,
-        "chg": 105.0
+        "qty": 256.0,
+        "chg": -9.0
       },
       {
         "type": "bear",
         "low": 22800,
         "high": 22899,
-        "qty": 368.4,
-        "chg": 136.0
+        "qty": 441.9,
+        "chg": 73.0
       },
       {
         "type": "bear",
         "low": 22700,
         "high": 22799,
-        "qty": 485.1,
-        "chg": 117.0
+        "qty": 699.0,
+        "chg": 214.0
       },
       {
         "type": "bear",
         "low": 22600,
         "high": 22699,
-        "qty": 395.1,
-        "chg": 17.0
+        "qty": 531.0,
+        "chg": 136.0
       },
       {
         "type": "bear",
         "low": 22500,
         "high": 22599,
-        "qty": 403.2,
-        "chg": -56.0
+        "qty": 413.2,
+        "chg": 10.0
       },
       {
         "type": "bear",
         "low": 22400,
         "high": 22499,
-        "qty": 775.3,
-        "chg": -308.0
+        "qty": 646.2,
+        "chg": -129.0
       },
       {
         "type": "bear",
         "low": 22300,
         "high": 22399,
-        "qty": 252.4,
-        "chg": -19.0
-      },
-      {
-        "type": "bear",
-        "low": 22200,
-        "high": 22299,
-        "qty": 55.2,
-        "chg": -158.0
+        "qty": 76.8,
+        "chg": -176.0
       },
       {
         "type": "bull",
         "low": 22000,
         "high": 22099,
-        "qty": 142.0,
-        "chg": 142.0
+        "qty": 221.0,
+        "chg": 79.0
       },
       {
         "type": "bull",
         "low": 21900,
         "high": 21999,
-        "qty": 239.2,
-        "chg": 159.0
+        "qty": 279.7,
+        "chg": 40.0
       },
       {
         "type": "bull",
         "low": 21800,
         "high": 21899,
-        "qty": 321.0,
-        "chg": 205.0
+        "qty": 339.7,
+        "chg": 19.0
       },
       {
         "type": "bull",
         "low": 21700,
         "high": 21799,
-        "qty": 462.8,
-        "chg": -39.0
+        "qty": 437.0,
+        "chg": -26.0
       },
       {
         "type": "bull",
         "low": 21600,
         "high": 21699,
-        "qty": 509.1,
-        "chg": -96.0
+        "qty": 451.6,
+        "chg": -57.0
       },
       {
         "type": "bull",
         "low": 21500,
         "high": 21599,
-        "qty": 734.2,
-        "chg": -171.0
+        "qty": 737.4,
+        "chg": 3.0
       },
       {
         "type": "bull",
         "low": 21400,
         "high": 21499,
-        "qty": 591.7,
-        "chg": -55.0
+        "qty": 585.5,
+        "chg": -6.0
       },
       {
         "type": "bull",
         "low": 21300,
         "high": 21399,
-        "qty": 454.2,
-        "chg": -164.0
+        "qty": 500.5,
+        "chg": 46.0
       },
       {
         "type": "bull",
         "low": 21200,
         "high": 21299,
-        "qty": 371.2,
-        "chg": -0.0
+        "qty": 344.3,
+        "chg": -27.0
       },
       {
         "type": "bull",
         "low": 21100,
         "high": 21199,
-        "qty": 157.4,
-        "chg": -27.0
+        "qty": 158.2,
+        "chg": 1.0
       },
       {
         "type": "bull",
         "low": 21000,
         "high": 21099,
-        "qty": 267.4,
-        "chg": -15.0
+        "qty": 262.9,
+        "chg": -5.0
       },
       {
         "type": "bull",
         "low": 20900,
         "high": 20999,
-        "qty": 78.1,
-        "chg": -17.0
+        "qty": 76.9,
+        "chg": -1.0
       },
       {
         "type": "bull",
         "low": 20800,
         "high": 20899,
-        "qty": 48.1,
-        "chg": -9.0
+        "qty": 46.4,
+        "chg": -2.0
       },
       {
         "type": "bull",
         "low": 20700,
         "high": 20799,
-        "qty": 54.6,
-        "chg": -4.0
+        "qty": 53.9,
+        "chg": -1.0
       }
     ]
   },

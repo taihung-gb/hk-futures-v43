@@ -1,5 +1,18 @@
 {
   "records": {
+    "2026-12-22": {
+      "frontMonth": "DEC-26",
+      "settlement": 22289.0,
+      "t1Close": 22243.0,
+      "dayVolume": 58572,
+      "combinedVolume": 74201,
+      "oi": 132255,
+      "oiChg": -6554,
+      "totalOi": 173285,
+      "nextMonth": "JAN-27",
+      "nextMonthOi": 23331,
+      "nextMonthOiRatio": 15.0
+    },
     "2026-12-21": {
       "frontMonth": "DEC-26",
       "settlement": 22208.0,
