@@ -14,7 +14,10 @@
       "totalOi": 171316,
       "nextMonth": "JAN-27",
       "nextMonthOi": 61398,
-      "nextMonthOiRatio": 40.1
+      "nextMonthOiChg": 38067,
+      "nextMonthOiRatio": 40.1,
+      "combinedOi": 153091,
+      "combinedOiChg": -2495
     },
     "2026-12-22": {
       "reportStatus": "Final",
@@ -30,7 +33,10 @@
       "totalOi": 173285,
       "nextMonth": "JAN-27",
       "nextMonthOi": 23331,
-      "nextMonthOiRatio": 15.0
+      "nextMonthOiChg": 7874,
+      "nextMonthOiRatio": 15.0,
+      "combinedOi": 155586,
+      "combinedOiChg": 1320
     },
     "2026-12-21": {
       "frontMonth": "DEC-26",
