@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "V4.8.1",
+  "schemaVersion": "V4.8.2",
   "eventDay": {
     "isEventDay": false,
     "eventType": "normal",
@@ -8,17 +8,17 @@
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-23",
-  "collectedAt": "2026-12-24 01:37 HKT",
+  "collectedAt": "2026-12-24 01:48 HKT",
   "cbbcDataDate": "2026-12-23",
   "cbbcUpdatedAt": "2026-12-23 23:04 HKT",
   "sameDayMergedFields": [],
   "completeness": {
-    "verified": 74,
+    "verified": 70,
     "total": 88,
     "breakdown": {
       "spot_ohlcv": 16,
       "indicators": 12,
-      "futures_oi": 26,
+      "futures_oi": 22,
       "cbbc": 14,
       "breadth": 0,
       "southbound": 6
@@ -35,20 +35,23 @@
   "futures": {
     "dayClose": null,
     "settlement": 22577.0,
-    "nightClose": 22386.0,
-    "oi": 132255,
-    "oiChg": -6554,
+    "nightClose": null,
+    "oi": 91693,
+    "oiChg": -40562,
     "noi": null,
     "volume": 166788,
     "vol20Avg": 82127,
     "volSampleDays": 20,
     "avgBasis5d": 28.54,
     "avgBasis20d": -3.85,
-    "nextMonthOiRatio": 15.0,
+    "nextMonthOiRatio": 40.1,
     "frontMonth": "DEC-26",
     "hkexReportDate": "2026-12-23",
-    "source": "HKEX官方日報(2026-12-23，回補20日)",
-    "hkexIsStale": false
+    "hkexReportStatus": "Final",
+    "hkexIsStale": false,
+    "hkexOiProvisional": false,
+    "hkexOiProvisionalReason": null,
+    "source": "HKEX官方日報(2026-12-23·Final，回補20日)"
   },
   "indicators": {
     "ema20": 22422.27,
@@ -611,9 +614,17 @@
     {
       "item": "當月恒指期貨日市收市價",
       "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
+        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261223.htm)"
       ],
       "reason": "未能核實"
+    },
+    {
+      "item": "夜期收市價（當晚收市後口徑）",
+      "tried": [
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
+      ],
+      "reason": "etnet 夜期未能核實（V4.8.2 已嚴禁以 HKEX 日報 T+1 上晚收市價冒充當晚夜期）"
     },
     {
       "item": "港股市寬（升跌家數）",

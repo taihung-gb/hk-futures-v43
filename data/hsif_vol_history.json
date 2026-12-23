@@ -1,19 +1,25 @@
 {
   "records": {
     "2026-12-23": {
+      "reportStatus": "Final",
+      "isFinal": true,
+      "isProvisional": false,
       "frontMonth": "DEC-26",
       "settlement": 22577.0,
       "t1Close": 22386.0,
       "dayVolume": 153159,
       "combinedVolume": 166788,
-      "oi": 132255,
-      "oiChg": -6554,
-      "totalOi": 173285,
+      "oi": 91693,
+      "oiChg": -40562,
+      "totalOi": 171316,
       "nextMonth": "JAN-27",
-      "nextMonthOi": 23331,
-      "nextMonthOiRatio": 15.0
+      "nextMonthOi": 61398,
+      "nextMonthOiRatio": 40.1
     },
     "2026-12-22": {
+      "reportStatus": "Final",
+      "isFinal": true,
+      "isProvisional": false,
       "frontMonth": "DEC-26",
       "settlement": 22289.0,
       "t1Close": 22243.0,
