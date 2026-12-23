@@ -7,8 +7,8 @@
     "note": null
   },
   "mode": "github_auto",
-  "tradeDate": "2026-12-23",
-  "collectedAt": "2026-12-23 23:15 HKT",
+  "tradeDate": "2026-12-21",
+  "collectedAt": "2026-12-24 00:53 HKT",
   "cbbcDataDate": "2026-12-23",
   "cbbcUpdatedAt": "2026-12-23 23:04 HKT",
   "completeness": {
@@ -24,36 +24,36 @@
     }
   },
   "spot": {
-    "open": 22422.93,
-    "high": 22858.21,
-    "low": 22422.93,
-    "close": 22593.49,
-    "prevClose": 22214.8,
+    "open": 22037.53,
+    "high": 22242.07,
+    "low": 22037.53,
+    "close": 22214.8,
+    "prevClose": 22006.64,
     "source": "Yahoo Finance (yfinance ^HSI 日線)"
   },
   "futures": {
     "dayClose": null,
-    "settlement": 22577.0,
-    "nightClose": 22386.0,
-    "oi": 132255,
-    "oiChg": -6554,
+    "settlement": 22208.0,
+    "nightClose": 22055.0,
+    "oi": 138809,
+    "oiChg": -1513,
     "noi": null,
-    "volume": 166788,
-    "vol20Avg": 82127,
+    "volume": 72342,
+    "vol20Avg": 86096,
     "volSampleDays": 20,
-    "avgBasis5d": 13.92,
-    "avgBasis20d": -7.12,
-    "nextMonthOiRatio": 15.0,
+    "avgBasis5d": 22.94,
+    "avgBasis20d": -7.63,
+    "nextMonthOiRatio": 10.0,
     "frontMonth": "DEC-26",
-    "hkexReportDate": "2026-12-23",
-    "source": "HKEX官方日報(2026-12-23，回補20日)",
+    "hkexReportDate": "2026-12-21",
+    "source": "HKEX官方日報(2026-12-21，回補20日)",
     "hkexIsStale": false
   },
   "indicators": {
-    "ema20": 22439.11,
-    "macdHist": 55.86,
-    "rsi14": 50.03,
-    "atr14": 362.61
+    "ema20": 22422.86,
+    "macdHist": 16.9,
+    "rsi14": 42.06,
+    "atr14": 341.01
   },
   "breadth": {
     "up": null,
@@ -65,22 +65,39 @@
     "source": "未能核實"
   },
   "southbound": {
-    "date": "2026-12-23",
-    "shNetBil": -26.61,
-    "szNetBil": 7.38,
-    "totalNetBil": -19.23,
+    "date": "2026-12-21",
+    "shNetBil": 14.79,
+    "szNetBil": -1.28,
+    "totalNetBil": 13.51,
     "etfBreakdownAvailable": true,
-    "etfNetBil": 0,
-    "nonEtfNetBil": -19.23,
-    "effectiveNetBil": -19.23,
+    "etfNetBil": 10.39,
+    "nonEtfNetBil": 3.12,
+    "effectiveNetBil": 5.2,
     "top10RowsParsed": 20,
-    "etfItems": [],
+    "etfItems": [
+      {
+        "channel": "SSE",
+        "code": "02800",
+        "name": "TRACKER FUND",
+        "buyBil": 10.39,
+        "sellBil": 0.01,
+        "netBil": 10.39
+      }
+    ],
     "currency": "億港元",
     "isStale": false,
     "staleNote": null,
-    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-23 億港元）"
+    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-21 億港元）"
   },
   "ohlcv": [
+    {
+      "date": "2026-10-27",
+      "open": 23260.14,
+      "high": 23313.92,
+      "low": 22983.99,
+      "close": 23041.32,
+      "volume": 2842500000
+    },
     {
       "date": "2026-10-28",
       "open": 23083.99,
@@ -392,14 +409,6 @@
       "low": 22037.53,
       "close": 22214.8,
       "volume": 2662200000
-    },
-    {
-      "date": "2026-12-23",
-      "open": 22422.93,
-      "high": 22858.21,
-      "low": 22422.93,
-      "close": 22593.49,
-      "volume": 0
     }
   ],
   "cbbc": {

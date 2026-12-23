@@ -1,51 +1,51 @@
 {
   "schemaVersion": "V4.8-Backtest",
-  "updatedAt": "2026-12-23 23:15 HKT",
+  "updatedAt": "2026-12-24 00:53 HKT",
   "minDaysRequired": 20,
   "totalSnapshotsScanned": 4,
-  "validSnapshotsCount": 4,
+  "validSnapshotsCount": 3,
   "validSettledDays": {
-    "t1": 3,
+    "t1": 2,
     "t3": 1,
     "t5": 0
   },
   "unlocked": false,
   "summary": {
     "allDays": {
-      "validDaysCount": 4,
+      "validDaysCount": 3,
       "calibration1d": {
-        "count": 80,
-        "brierAtr": 0.0766,
-        "brierMagnet": 0.0805,
-        "deltaBrier": 0.0039,
+        "count": 54,
+        "brierAtr": 0.0927,
+        "brierMagnet": 0.0936,
+        "deltaBrier": 0.0009,
         "buckets": [
           {
             "range": "0–25%",
-            "count": 61,
-            "avgPredAtrPct": 3.6,
-            "avgPredMagnetPct": 3.8,
-            "actualHitPct": 3.3
+            "count": 41,
+            "avgPredAtrPct": 3.3,
+            "avgPredMagnetPct": 3.6,
+            "actualHitPct": 4.9
           },
           {
             "range": "25–50%",
-            "count": 10,
-            "avgPredAtrPct": 32.9,
-            "avgPredMagnetPct": 35.2,
-            "actualHitPct": 20.0
+            "count": 7,
+            "avgPredAtrPct": 32.4,
+            "avgPredMagnetPct": 34.9,
+            "actualHitPct": 28.6
           },
           {
             "range": "50–75%",
-            "count": 8,
-            "avgPredAtrPct": 59.8,
-            "avgPredMagnetPct": 63.8,
-            "actualHitPct": 25.0
+            "count": 6,
+            "avgPredAtrPct": 61.2,
+            "avgPredMagnetPct": 63.9,
+            "actualHitPct": 33.3
           },
           {
             "range": "75–90%",
-            "count": 1,
-            "avgPredAtrPct": 80.3,
-            "avgPredMagnetPct": 79.0,
-            "actualHitPct": 100.0
+            "count": 0,
+            "avgPredAtrPct": null,
+            "avgPredMagnetPct": null,
+            "actualHitPct": null
           }
         ]
       },
@@ -93,177 +93,12 @@
         "buckets": []
       },
       "duelNearest5d": {
-        "wins": 2,
+        "wins": 1,
         "losses": 1,
         "tiesSameDay": 0,
         "unhit": 0,
         "pending": 1,
-        "winRatePct": 66.7
-      },
-      "duelMax5d": {
-        "wins": 3,
-        "losses": 0,
-        "tiesSameDay": 0,
-        "unhit": 0,
-        "pending": 1,
-        "winRatePct": 100.0
-      },
-      "resonance": {
-        "plain": {
-          "touched": 0,
-          "sweepAndRun": 0,
-          "touchAndReject": 0,
-          "chopAbsorb": 0,
-          "pending": 12,
-          "sweepAndRunPct": null,
-          "touchAndRejectPct": null,
-          "chopAbsorbPct": null
-        },
-        "withEmaOrLadder": {
-          "touched": 0,
-          "sweepAndRun": 0,
-          "touchAndReject": 0,
-          "chopAbsorb": 0,
-          "pending": 4,
-          "sweepAndRunPct": null,
-          "touchAndRejectPct": null,
-          "chopAbsorbPct": null
-        }
-      },
-      "extremeRatio": {
-        "bull70Plus_all": {
-          "days": 0,
-          "settled5d": 0,
-          "avgRet3dPct": null,
-          "medRet3dPct": null,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        },
-        "bull70Plus_aboveEma20": {
-          "days": 0,
-          "settled5d": 0,
-          "avgRet3dPct": null,
-          "medRet3dPct": null,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        },
-        "bull70Plus_belowEma20": {
-          "days": 0,
-          "settled5d": 0,
-          "avgRet3dPct": null,
-          "medRet3dPct": null,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        },
-        "bull80Plus_all": {
-          "days": 0,
-          "settled5d": 0,
-          "avgRet3dPct": null,
-          "medRet3dPct": null,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        },
-        "balanced_all": {
-          "days": 4,
-          "settled5d": 0,
-          "avgRet3dPct": 2.67,
-          "medRet3dPct": 2.67,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        },
-        "bear70Plus_all": {
-          "days": 0,
-          "settled5d": 0,
-          "avgRet3dPct": null,
-          "medRet3dPct": null,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        },
-        "bear70Plus_aboveEma20": {
-          "days": 0,
-          "settled5d": 0,
-          "avgRet3dPct": null,
-          "medRet3dPct": null,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        },
-        "bear70Plus_belowEma20": {
-          "days": 0,
-          "settled5d": 0,
-          "avgRet3dPct": null,
-          "medRet3dPct": null,
-          "avgRet5dPct": null,
-          "medRet5dPct": null,
-          "heavySideSweep5dPct": null
-        }
-      }
-    },
-    "exEventDays": {
-      "validDaysCount": 3,
-      "calibration1d": {
-        "count": 53,
-        "brierAtr": 0.0863,
-        "brierMagnet": 0.0901,
-        "deltaBrier": 0.0038,
-        "buckets": [
-          {
-            "range": "0–25%",
-            "count": 41,
-            "avgPredAtrPct": 3.7,
-            "avgPredMagnetPct": 4.0,
-            "actualHitPct": 4.9
-          },
-          {
-            "range": "25–50%",
-            "count": 6,
-            "avgPredAtrPct": 33.4,
-            "avgPredMagnetPct": 35.1,
-            "actualHitPct": 33.3
-          },
-          {
-            "range": "50–75%",
-            "count": 5,
-            "avgPredAtrPct": 57.9,
-            "avgPredMagnetPct": 62.4,
-            "actualHitPct": 20.0
-          },
-          {
-            "range": "75–90%",
-            "count": 1,
-            "avgPredAtrPct": 80.3,
-            "avgPredMagnetPct": 79.0,
-            "actualHitPct": 100.0
-          }
-        ]
-      },
-      "calibration3d": {
-        "count": 0,
-        "brierAtr": null,
-        "brierMagnet": null,
-        "deltaBrier": null,
-        "buckets": []
-      },
-      "calibration5d": {
-        "count": 0,
-        "brierAtr": null,
-        "brierMagnet": null,
-        "deltaBrier": null,
-        "buckets": []
-      },
-      "duelNearest5d": {
-        "wins": 2,
-        "losses": 0,
-        "tiesSameDay": 0,
-        "unhit": 0,
-        "pending": 1,
-        "winRatePct": 100.0
+        "winRatePct": 50.0
       },
       "duelMax5d": {
         "wins": 2,
@@ -335,6 +170,171 @@
         "balanced_all": {
           "days": 3,
           "settled5d": 0,
+          "avgRet3dPct": 2.67,
+          "medRet3dPct": 2.67,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        },
+        "bear70Plus_all": {
+          "days": 0,
+          "settled5d": 0,
+          "avgRet3dPct": null,
+          "medRet3dPct": null,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        },
+        "bear70Plus_aboveEma20": {
+          "days": 0,
+          "settled5d": 0,
+          "avgRet3dPct": null,
+          "medRet3dPct": null,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        },
+        "bear70Plus_belowEma20": {
+          "days": 0,
+          "settled5d": 0,
+          "avgRet3dPct": null,
+          "medRet3dPct": null,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        }
+      }
+    },
+    "exEventDays": {
+      "validDaysCount": 2,
+      "calibration1d": {
+        "count": 27,
+        "brierAtr": 0.128,
+        "brierMagnet": 0.1256,
+        "deltaBrier": -0.0024,
+        "buckets": [
+          {
+            "range": "0–25%",
+            "count": 21,
+            "avgPredAtrPct": 3.4,
+            "avgPredMagnetPct": 3.7,
+            "actualHitPct": 9.5
+          },
+          {
+            "range": "25–50%",
+            "count": 3,
+            "avgPredAtrPct": 33.1,
+            "avgPredMagnetPct": 34.3,
+            "actualHitPct": 66.7
+          },
+          {
+            "range": "50–75%",
+            "count": 3,
+            "avgPredAtrPct": 59.4,
+            "avgPredMagnetPct": 61.5,
+            "actualHitPct": 33.3
+          },
+          {
+            "range": "75–90%",
+            "count": 0,
+            "avgPredAtrPct": null,
+            "avgPredMagnetPct": null,
+            "actualHitPct": null
+          }
+        ]
+      },
+      "calibration3d": {
+        "count": 0,
+        "brierAtr": null,
+        "brierMagnet": null,
+        "deltaBrier": null,
+        "buckets": []
+      },
+      "calibration5d": {
+        "count": 0,
+        "brierAtr": null,
+        "brierMagnet": null,
+        "deltaBrier": null,
+        "buckets": []
+      },
+      "duelNearest5d": {
+        "wins": 1,
+        "losses": 0,
+        "tiesSameDay": 0,
+        "unhit": 0,
+        "pending": 1,
+        "winRatePct": 100.0
+      },
+      "duelMax5d": {
+        "wins": 1,
+        "losses": 0,
+        "tiesSameDay": 0,
+        "unhit": 0,
+        "pending": 1,
+        "winRatePct": 100.0
+      },
+      "resonance": {
+        "plain": {
+          "touched": 0,
+          "sweepAndRun": 0,
+          "touchAndReject": 0,
+          "chopAbsorb": 0,
+          "pending": 6,
+          "sweepAndRunPct": null,
+          "touchAndRejectPct": null,
+          "chopAbsorbPct": null
+        },
+        "withEmaOrLadder": {
+          "touched": 0,
+          "sweepAndRun": 0,
+          "touchAndReject": 0,
+          "chopAbsorb": 0,
+          "pending": 2,
+          "sweepAndRunPct": null,
+          "touchAndRejectPct": null,
+          "chopAbsorbPct": null
+        }
+      },
+      "extremeRatio": {
+        "bull70Plus_all": {
+          "days": 0,
+          "settled5d": 0,
+          "avgRet3dPct": null,
+          "medRet3dPct": null,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        },
+        "bull70Plus_aboveEma20": {
+          "days": 0,
+          "settled5d": 0,
+          "avgRet3dPct": null,
+          "medRet3dPct": null,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        },
+        "bull70Plus_belowEma20": {
+          "days": 0,
+          "settled5d": 0,
+          "avgRet3dPct": null,
+          "medRet3dPct": null,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        },
+        "bull80Plus_all": {
+          "days": 0,
+          "settled5d": 0,
+          "avgRet3dPct": null,
+          "medRet3dPct": null,
+          "avgRet5dPct": null,
+          "medRet5dPct": null,
+          "heavySideSweep5dPct": null
+        },
+        "balanced_all": {
+          "days": 2,
+          "settled5d": 0,
           "avgRet3dPct": null,
           "medRet3dPct": null,
           "avgRet5dPct": null,
@@ -371,7 +371,12 @@
       }
     }
   },
-  "skippedSnapshots": [],
+  "skippedSnapshots": [
+    {
+      "date": "2026-12-21",
+      "reason": "街貨日期 (2026-12-23) ≠ 交易日 (2026-12-21)"
+    }
+  ],
   "records": [
     {
       "date": "2026-12-23",
@@ -387,8 +392,8 @@
         "bearQty": 3468.3,
         "bullPct": 40.9,
         "bearPct": 59.1,
-        "netAdd3dBull": -161.0,
-        "netAdd3dBear": 2740.0
+        "netAdd3dBull": 0.0,
+        "netAdd3dBear": 2776.0
       },
       "duelNearest": {
         "favored": "bear",
@@ -487,8 +492,8 @@
         "bearQty": 3584.6,
         "bullPct": 52.1,
         "bearPct": 47.9,
-        "netAdd3dBull": -489.0,
-        "netAdd3dBear": 1253.0
+        "netAdd3dBull": -328.0,
+        "netAdd3dBear": 1289.0
       },
       "duelNearest": {
         "favored": "bear",
@@ -567,106 +572,6 @@
             "RES_EMA20"
           ],
           "hit1d": true,
-          "hit3d": null,
-          "hit5d": null,
-          "postTouchType": "pending"
-        }
-      ]
-    },
-    {
-      "date": "2026-12-21",
-      "isEventDay": false,
-      "cbbcUpdatedAt": "2026-12-21 22:05 HKT",
-      "spotClose": 22214.8,
-      "ema20": 22422.53,
-      "aboveEma20": false,
-      "atr14": 340.66,
-      "nearRatio": {
-        "windowPts": 1000,
-        "bullQty": 3683.4,
-        "bearQty": 3425.7,
-        "bullPct": 51.8,
-        "bearPct": 48.2,
-        "netAdd3dBull": -560.0,
-        "netAdd3dBear": 841.0
-      },
-      "duelNearest": {
-        "favored": "bear",
-        "bearLow": 22300,
-        "bullHigh": 21999,
-        "bearP3": 83.7,
-        "bullP3": 82.9,
-        "outcome5d": "win"
-      },
-      "duelMax": {
-        "favored": "bear",
-        "bearLow": 22400,
-        "bullHigh": 21599,
-        "bearP3": 85.4,
-        "bullP3": 33.8,
-        "outcome5d": "win"
-      },
-      "heavySideSweep5d": null,
-      "fwdRet": {
-        "d1Pct": 0.07,
-        "d3Pct": null,
-        "d5Pct": null
-      },
-      "trackedHeavyZones": [
-        {
-          "type": "bull",
-          "low": 21500,
-          "high": 21599,
-          "qty": 734.2,
-          "share": 17.1,
-          "p3Atr": 29.7,
-          "p3Magnet": 33.8,
-          "resonance": [],
-          "hit1d": false,
-          "hit3d": null,
-          "hit5d": null,
-          "postTouchType": "pending"
-        },
-        {
-          "type": "bull",
-          "low": 21400,
-          "high": 21499,
-          "qty": 591.7,
-          "share": 13.8,
-          "p3Atr": 22.5,
-          "p3Magnet": 24.5,
-          "resonance": [],
-          "hit1d": false,
-          "hit3d": null,
-          "hit5d": null,
-          "postTouchType": "pending"
-        },
-        {
-          "type": "bear",
-          "low": 22700,
-          "high": 22799,
-          "qty": 485.1,
-          "share": 13.2,
-          "p3Atr": 41.1,
-          "p3Magnet": 44.7,
-          "resonance": [],
-          "hit1d": false,
-          "hit3d": null,
-          "hit5d": null,
-          "postTouchType": "pending"
-        },
-        {
-          "type": "bear",
-          "low": 22400,
-          "high": 22499,
-          "qty": 775.3,
-          "share": 21.1,
-          "p3Atr": 75.4,
-          "p3Magnet": 85.4,
-          "resonance": [
-            "RES_EMA20"
-          ],
-          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"

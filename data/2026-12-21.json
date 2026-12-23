@@ -1,5 +1,5 @@
 {
-  "schemaVersion": "V4.7-Final",
+  "schemaVersion": "V4.8",
   "eventDay": {
     "isEventDay": false,
     "eventType": "normal",
@@ -8,18 +8,18 @@
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-21",
-  "collectedAt": "2026-12-21 23:14 HKT",
-  "cbbcDataDate": "2026-12-21",
-  "cbbcUpdatedAt": "2026-12-21 22:05 HKT",
+  "collectedAt": "2026-12-24 00:53 HKT",
+  "cbbcDataDate": "2026-12-23",
+  "cbbcUpdatedAt": "2026-12-23 23:04 HKT",
   "completeness": {
-    "verified": 88,
+    "verified": 74,
     "total": 88,
     "breakdown": {
       "spot_ohlcv": 16,
       "indicators": 12,
-      "futures_oi": 34,
+      "futures_oi": 26,
       "cbbc": 14,
-      "breadth": 6,
+      "breadth": 0,
       "southbound": 6
     }
   },
@@ -32,9 +32,9 @@
     "source": "Yahoo Finance (yfinance ^HSI 日線)"
   },
   "futures": {
-    "dayClose": 22208.0,
+    "dayClose": null,
     "settlement": 22208.0,
-    "nightClose": 22230.0,
+    "nightClose": 22055.0,
     "oi": 138809,
     "oiChg": -1513,
     "noi": null,
@@ -46,22 +46,23 @@
     "nextMonthOiRatio": 10.0,
     "frontMonth": "DEC-26",
     "hkexReportDate": "2026-12-21",
-    "source": "etnet期指(日市) + etnet期指(夜市) + HKEX官方日報(2026-12-21，回補20日)"
+    "source": "HKEX官方日報(2026-12-21，回補20日)",
+    "hkexIsStale": false
   },
   "indicators": {
-    "ema20": 22422.53,
-    "macdHist": 17.2,
-    "rsi14": 41.98,
-    "atr14": 340.66
+    "ema20": 22422.86,
+    "macdHist": 16.9,
+    "rsi14": 42.06,
+    "atr14": 341.01
   },
   "breadth": {
-    "up": 1025,
-    "down": 843,
-    "unchanged": 353,
-    "noTrade": 537,
-    "upRatioPct": 54.9,
-    "updatedAt": "21/12/2026 16:40",
-    "source": "etnet 行業升跌一覽 (30行業加總)"
+    "up": null,
+    "down": null,
+    "unchanged": null,
+    "noTrade": null,
+    "upRatioPct": null,
+    "updatedAt": null,
+    "source": "未能核實"
   },
   "southbound": {
     "date": "2026-12-21",
@@ -72,6 +73,7 @@
     "etfNetBil": 10.39,
     "nonEtfNetBil": 3.12,
     "effectiveNetBil": 5.2,
+    "top10RowsParsed": 20,
     "etfItems": [
       {
         "channel": "SSE",
@@ -406,7 +408,7 @@
       "high": 22242.07,
       "low": 22037.53,
       "close": 22214.8,
-      "volume": 0
+      "volume": 2662200000
     }
   ],
   "cbbc": {
@@ -417,201 +419,216 @@
     "zones": [
       {
         "type": "bear",
+        "low": 24100,
+        "high": 24199,
+        "qty": 29.7,
+        "chg": 16.0
+      },
+      {
+        "type": "bear",
+        "low": 24000,
+        "high": 24099,
+        "qty": 87.5,
+        "chg": 30.0
+      },
+      {
+        "type": "bear",
+        "low": 23900,
+        "high": 23999,
+        "qty": 35.9,
+        "chg": 11.0
+      },
+      {
+        "type": "bear",
+        "low": 23800,
+        "high": 23899,
+        "qty": 49.2,
+        "chg": -0.0
+      },
+      {
+        "type": "bear",
+        "low": 23700,
+        "high": 23799,
+        "qty": 52.8,
+        "chg": 10.0
+      },
+      {
+        "type": "bear",
+        "low": 23600,
+        "high": 23699,
+        "qty": 537.1,
+        "chg": 123.0
+      },
+      {
+        "type": "bear",
         "low": 23500,
         "high": 23599,
-        "qty": 111.3,
-        "chg": 5.0
+        "qty": 404.2,
+        "chg": 292.0
       },
       {
         "type": "bear",
         "low": 23400,
         "high": 23499,
-        "qty": 110.8,
-        "chg": 7.0
+        "qty": 216.9,
+        "chg": 104.0
       },
       {
         "type": "bear",
         "low": 23300,
         "high": 23399,
-        "qty": 27.8,
-        "chg": -2.0
+        "qty": 208.9,
+        "chg": 183.0
       },
       {
         "type": "bear",
         "low": 23200,
         "high": 23299,
-        "qty": 167.5,
-        "chg": 12.0
+        "qty": 689.6,
+        "chg": 467.0
       },
       {
         "type": "bear",
         "low": 23100,
         "high": 23199,
-        "qty": 66.0,
-        "chg": 14.0
+        "qty": 514.2,
+        "chg": 425.0
       },
       {
         "type": "bear",
         "low": 23000,
         "high": 23099,
-        "qty": 247.2,
-        "chg": -54.0
+        "qty": 623.8,
+        "chg": 338.0
       },
       {
         "type": "bear",
         "low": 22900,
         "high": 22999,
-        "qty": 265.5,
-        "chg": 105.0
+        "qty": 810.7,
+        "chg": 555.0
       },
       {
         "type": "bear",
         "low": 22800,
         "high": 22899,
-        "qty": 368.4,
-        "chg": 136.0
-      },
-      {
-        "type": "bear",
-        "low": 22700,
-        "high": 22799,
-        "qty": 485.1,
-        "chg": 117.0
-      },
-      {
-        "type": "bear",
-        "low": 22600,
-        "high": 22699,
-        "qty": 395.1,
-        "chg": 17.0
-      },
-      {
-        "type": "bear",
-        "low": 22500,
-        "high": 22599,
-        "qty": 403.2,
-        "chg": -56.0
-      },
-      {
-        "type": "bear",
-        "low": 22400,
-        "high": 22499,
-        "qty": 775.3,
-        "chg": -308.0
-      },
-      {
-        "type": "bear",
-        "low": 22300,
-        "high": 22399,
-        "qty": 252.4,
-        "chg": -19.0
-      },
-      {
-        "type": "bear",
-        "low": 22200,
-        "high": 22299,
-        "qty": 55.2,
-        "chg": -158.0
+        "qty": 157.0,
+        "chg": -285.0
       },
       {
         "type": "bull",
         "low": 22000,
         "high": 22099,
-        "qty": 142.0,
-        "chg": 142.0
+        "qty": 661.2,
+        "chg": 440.0
       },
       {
         "type": "bull",
         "low": 21900,
         "high": 21999,
-        "qty": 239.2,
-        "chg": 159.0
+        "qty": 268.5,
+        "chg": -11.0
       },
       {
         "type": "bull",
         "low": 21800,
         "high": 21899,
-        "qty": 321.0,
-        "chg": 205.0
+        "qty": 245.1,
+        "chg": -95.0
       },
       {
         "type": "bull",
         "low": 21700,
         "high": 21799,
-        "qty": 462.8,
-        "chg": -39.0
+        "qty": 357.0,
+        "chg": -80.0
       },
       {
         "type": "bull",
         "low": 21600,
         "high": 21699,
-        "qty": 509.1,
-        "chg": -96.0
+        "qty": 349.6,
+        "chg": -102.0
       },
       {
         "type": "bull",
         "low": 21500,
         "high": 21599,
-        "qty": 734.2,
-        "chg": -171.0
+        "qty": 514.2,
+        "chg": -223.0
       },
       {
         "type": "bull",
         "low": 21400,
         "high": 21499,
-        "qty": 591.7,
-        "chg": -55.0
+        "qty": 514.6,
+        "chg": -71.0
       },
       {
         "type": "bull",
         "low": 21300,
         "high": 21399,
-        "qty": 454.2,
-        "chg": -164.0
+        "qty": 390.5,
+        "chg": -110.0
       },
       {
         "type": "bull",
         "low": 21200,
         "high": 21299,
-        "qty": 371.2,
-        "chg": -0.0
+        "qty": 321.7,
+        "chg": -23.0
       },
       {
         "type": "bull",
         "low": 21100,
         "high": 21199,
-        "qty": 157.4,
-        "chg": -27.0
+        "qty": 140.8,
+        "chg": -17.0
       },
       {
         "type": "bull",
         "low": 21000,
         "high": 21099,
-        "qty": 267.4,
-        "chg": -15.0
+        "qty": 204.8,
+        "chg": -58.0
       },
       {
         "type": "bull",
         "low": 20900,
         "high": 20999,
-        "qty": 78.1,
-        "chg": -17.0
+        "qty": 52.7,
+        "chg": -24.0
       },
       {
         "type": "bull",
         "low": 20800,
         "high": 20899,
-        "qty": 48.1,
-        "chg": -9.0
+        "qty": 28.7,
+        "chg": -18.0
       },
       {
         "type": "bull",
         "low": 20700,
         "high": 20799,
-        "qty": 54.6,
-        "chg": -4.0
+        "qty": 44.5,
+        "chg": -9.0
       }
     ]
   },
-  "unverified": []
+  "unverified": [
+    {
+      "item": "當月恒指期貨日市收市價",
+      "tried": [
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
+      ],
+      "reason": "未能核實"
+    },
+    {
+      "item": "港股市寬（升跌家數）",
+      "tried": [
+        "etnet 行業升跌一覽 (https://www.etnet.com.hk/www/tc/stocks/industry_adu.php)"
+      ],
+      "reason": "未能核實"
+    }
+  ]
 }
