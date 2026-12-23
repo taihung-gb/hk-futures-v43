@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-港股期貨審查員 V4.8 — GitHub Actions 嚴格口徑採集與自動回測記分腳本
+港股期貨審查員 V4.8.1 — 多源擇新防倒退 ＋ 同日缺口合併 ＋ 自動回測記分腳本
 V4.7 定版核心修正（針對獨立審查挑錯）：
 1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
    直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
@@ -197,22 +197,69 @@ def fetch_hsi_etnet_spot() -> Tuple[Optional[Dict[str, Any]], str]:
     return None, "etnet 恒指頁未能匹配價格"
 
 
-def fetch_hsi_ohlcv() -> Tuple[Optional[List[Dict[str, Any]]], str, List[str]]:
-    tried = []
-    rows, src = fetch_hsi_yfinance()
-    if rows:
-        return rows, src, tried
-    tried.append(src)
+def get_max_existing_trade_date(data_dir: str = "data", max_allowed_date: Optional[str] = None) -> Optional[str]:
+    """掃描 data/YYYY-MM-DD.json 取得已保存之最新有效交易日（防時間倒流基準）。"""
+    if not os.path.isdir(data_dir):
+        return None
+    valid = []
+    for fn in os.listdir(data_dir):
+        if re.match(r"^\d{4}-\d{2}-\d{2}\.json$", fn):
+            d_str = fn[:-5]
+            if max_allowed_date is None or d_str <= max_allowed_date:
+                valid.append(d_str)
+    return max(valid) if valid else None
 
-    rows, src = fetch_hsi_tencent()
-    if rows:
-        return rows, src, tried
-    tried.append(src)
 
-    single, src = fetch_hsi_etnet_spot()
+def fetch_hsi_ohlcv(data_dir: str = "data", today_hkt: Optional[str] = None) -> Tuple[Optional[List[Dict[str, Any]]], str, List[str]]:
+    """
+    V4.8.1 多源擇新防倒退：
+    同時比對 Yahoo Finance (yfinance ^HSI) 與 騰訊財經 (hkHSI)，
+    永遠揀選最新交易日期 (rows[-1]["date"]) 嗰份日線，徹底避免 Yahoo 深夜快取倒退返去 2 日前。
+    若所有線上源都短暫落後於本地已保存之最新交易日，則保留該交易日已核實之 OHLCV 唔倒退。
+    """
+    tried: List[str] = []
+    candidates: List[Tuple[str, int, int, List[Dict[str, Any]], str]] = []
+    # tuple: (latest_date, bar_count, priority, rows, source_name)
+
+    rows_yf, src_yf = fetch_hsi_yfinance()
+    if rows_yf:
+        candidates.append((rows_yf[-1]["date"], len(rows_yf), 2, rows_yf, src_yf))
+    else:
+        tried.append(src_yf)
+
+    rows_tx, src_tx = fetch_hsi_tencent()
+    if rows_tx:
+        candidates.append((rows_tx[-1]["date"], len(rows_tx), 1, rows_tx, src_tx))
+    else:
+        tried.append(src_tx)
+
+    # 檢查本地 data/ 已保存之最新日期，防止所有外部源短暫回滾
+    max_local_date = get_max_existing_trade_date(data_dir, today_hkt)
+    best_online_date = max((c[0] for c in candidates), default="")
+
+    if max_local_date and best_online_date < max_local_date:
+        local_path = os.path.join(data_dir, f"{max_local_date}.json")
+        try:
+            with open(local_path, "r", encoding="utf-8") as fh:
+                prev_snap = json.load(fh)
+            prev_ohlcv = prev_snap.get("ohlcv") or []
+            if prev_ohlcv and prev_ohlcv[-1].get("date") == max_local_date:
+                prev_src = (prev_snap.get("spot") or {}).get("source") or "本地已核實日線"
+                tried.append(f"線上源最新僅 {best_online_date or '無'}，低於已保存 {max_local_date}，已防倒退保留本地日線")
+                candidates.append((max_local_date, len(prev_ohlcv), 0, prev_ohlcv, f"{prev_src}（防倒退保留）"))
+        except Exception:
+            pass
+
+    if candidates:
+        # 先比最新日期，再比是否夠計算指標 (>=26日)，最後比優先序
+        candidates.sort(key=lambda c: (c[0], 1 if c[1] >= 26 else 0, c[2]), reverse=True)
+        best = candidates[0]
+        return best[3], best[4], tried
+
+    single, src_et = fetch_hsi_etnet_spot()
     if single:
-        return [single], src, tried
-    tried.append(src)
+        return [single], src_et, tried
+    tried.append(src_et)
 
     return None, "未能核實", tried
 
@@ -1783,16 +1830,102 @@ def build_backtest_ledger(data_dir: str = "data", updated_at: str = "") -> Dict[
     return ledger
 
 
+
+def merge_same_day_fields(
+    trade_date: str,
+    futures: Dict[str, Any],
+    breadth: Dict[str, Any],
+    southbound: Dict[str, Any],
+    cbbc_zones: Optional[List[Dict[str, Any]]],
+    cbbc_meta: Dict[str, Any],
+    data_dir: str = "data",
+) -> Tuple[Dict[str, Any], Dict[str, Any], Dict[str, Any], Optional[List[Dict[str, Any]]], Dict[str, Any], List[str]]:
+    """
+    V4.8.1 同日缺口合併 (Same-Day Merge-on-Null)：
+    解決 17:30/20:00（etnet 有市寬與期指日市、HKEX 未出日報）與
+    22:30/00:50（HKEX 已出結算/OI、BOCI 已出終版街貨、但 etnet 深夜維護抓唔到）互相洗走數據嘅問題。
+    嚴格只限「同一 tradeDate」內合併，絕不混入跨日舊數據！
+    """
+    merged_notes: List[str] = []
+    same_day_path = os.path.join(data_dir, f"{trade_date}.json")
+    if not os.path.exists(same_day_path):
+        return futures, breadth, southbound, cbbc_zones, cbbc_meta, merged_notes
+
+    try:
+        with open(same_day_path, "r", encoding="utf-8") as fh:
+            old = json.load(fh)
+    except Exception:
+        return futures, breadth, southbound, cbbc_zones, cbbc_meta, merged_notes
+
+    if old.get("tradeDate") != trade_date:
+        return futures, breadth, southbound, cbbc_zones, cbbc_meta, merged_notes
+
+    # 1. 期貨同日缺口保留（例如保留 20:04 嘅 etnet dayClose）
+    old_fut = old.get("futures") or {}
+    fut_preserved = []
+    for k in ("dayClose", "nightClose", "noi"):
+        if futures.get(k) is None and old_fut.get(k) is not None:
+            futures[k] = old_fut[k]
+            fut_preserved.append(k)
+    # 若新一次 HKEX 反而未能抓到當日結算/OI，但同日舊檔已有當日 HKEX 確認值，亦保留
+    if futures.get("hkexIsStale") and (not old_fut.get("hkexIsStale")) and old_fut.get("hkexReportDate") == trade_date:
+        for k in ("settlement", "oi", "oiChg", "nextMonthOiRatio", "frontMonth", "volume", "hkexReportDate"):
+            if futures.get(k) is None and old_fut.get(k) is not None:
+                futures[k] = old_fut[k]
+                fut_preserved.append(k)
+        futures["hkexIsStale"] = False
+    if fut_preserved:
+        old_src = old_fut.get("source") or "同日早段快照"
+        if old_src not in (futures.get("source") or ""):
+            futures["source"] = f"{futures.get('source') or ''} + 同日保留({','.join(fut_preserved)})".lstrip(" +")
+        merged_notes.append(f"futures:{','.join(fut_preserved)}")
+
+    # 2. 市寬同日缺口保留（例如保留 20:04 嘅 etnet 升跌家數）
+    old_br = old.get("breadth") or {}
+    if breadth.get("up") is None and old_br.get("up") is not None:
+        breadth = dict(old_br)
+        breadth["source"] = f"{old_br.get('source', 'etnet')}（同日早段保留）"
+        merged_notes.append("breadth")
+
+    # 3. 南向資金同日缺口保留（僅限日期嚴格等於 trade_date 且非 stale）
+    old_sb = old.get("southbound") or {}
+    if (southbound.get("totalNetBil") is None or southbound.get("isStale")) and (
+        old_sb.get("totalNetBil") is not None and (not old_sb.get("isStale")) and old_sb.get("date") == trade_date
+    ):
+        southbound = dict(old_sb)
+        merged_notes.append("southbound")
+
+    # 4. 街貨同日缺口保留（新抓失敗或降級萬股，而同日已有對沖期指張數時保留）
+    old_cbbc = old.get("cbbc") or {}
+    old_zones = old_cbbc.get("zones") or []
+    old_is_feq = old_cbbc.get("unitType") == "futures_equivalent"
+    new_is_feq = cbbc_meta.get("unitType") == "futures_equivalent"
+    if old_zones and old.get("cbbcDataDate") == trade_date and ((not cbbc_zones) or (old_is_feq and not new_is_feq)):
+        cbbc_zones = old_zones
+        cbbc_meta = {
+            "source": f"{old_cbbc.get('source', '同日街貨')}（同日保留）",
+            "unitType": old_cbbc.get("unitType", "futures_equivalent"),
+            "unitLabel": old_cbbc.get("unitLabel", "張(對沖期指)"),
+            "hasDailyChg": bool(old_cbbc.get("hasDailyChg")),
+            "updatedAt": old.get("cbbcUpdatedAt"),
+            "dataDate": old.get("cbbcDataDate"),
+        }
+        merged_notes.append("cbbc")
+
+    return futures, breadth, southbound, cbbc_zones, cbbc_meta, merged_notes
+
+
 def main() -> None:
     now_hkt = datetime.now(HKT)
+    today_hkt = now_hkt.strftime("%Y-%m-%d")
     collected_at = now_hkt.strftime("%Y-%m-%d %H:%M HKT")
     unverified: List[Dict[str, Any]] = []
 
-    ohlcv, hsi_source, hsi_tried = fetch_hsi_ohlcv()
+    ohlcv, hsi_source, hsi_tried = fetch_hsi_ohlcv("data", today_hkt)
     spot_by_date: Dict[str, float] = {}
     if not ohlcv:
         unverified.append({"item": "恒生指數日線 OHLCV", "tried": hsi_tried, "reason": "未能核實"})
-        trade_date = now_hkt.strftime("%Y-%m-%d")
+        trade_date = today_hkt
         spot = {"open": None, "high": None, "low": None, "close": None, "prevClose": None, "source": "未能核實"}
         indicators = {"ema20": None, "macdHist": None, "rsi14": None, "atr14": None}
     else:
@@ -1808,6 +1941,16 @@ def main() -> None:
         indicators = calc_indicators(ohlcv)
 
     futures, fut_tried = fetch_futures_combined(trade_date, spot_by_date)
+    cbbc_zones, cbbc_meta, cbbc_tried = fetch_cbbc_zones(spot.get("close"))
+    breadth, breadth_tried = fetch_breadth_etnet()
+    southbound, sb_tried = fetch_southbound_strict(trade_date)
+
+    # V4.8.1 同日缺口合併：合併當日早段已核實欄位（如 etnet 市寬/日市期指）與晚間最終欄位（HKEX OI/BOCI 街貨）
+    futures, breadth, southbound, cbbc_zones, cbbc_meta, merged_notes = merge_same_day_fields(
+        trade_date, futures, breadth, southbound, cbbc_zones, cbbc_meta, "data"
+    )
+
+    # 合併後再統一檢查真正嘅未能核實項目
     if futures["dayClose"] is None:
         unverified.append({"item": "當月恒指期貨日市收市價", "tried": fut_tried[:2], "reason": "未能核實"})
     if futures.get("hkexIsStale"):
@@ -1825,17 +1968,14 @@ def main() -> None:
     if futures["vol20Avg"] is None:
         unverified.append({"item": "期指 20 日均量", "tried": ["HKEX 官方日報回補"], "reason": "歷史樣本不足 5 日，未能核實"})
 
-    cbbc_zones, cbbc_meta, cbbc_tried = fetch_cbbc_zones(spot.get("close"))
     if not cbbc_zones:
         unverified.append({"item": "牛熊證 100 點區間街貨分佈", "tried": cbbc_tried, "reason": "未能核實（可於分頁⑦貼上）"})
     elif cbbc_meta.get("unitType") != "futures_equivalent":
         unverified.append({"item": "牛熊證對沖期指張數口徑及當日增減", "tried": cbbc_tried, "reason": "BOCI 與 UBS 均受限，已降級為 etnet 萬股聚合"})
 
-    breadth, breadth_tried = fetch_breadth_etnet()
     if breadth["up"] is None:
         unverified.append({"item": "港股市寬（升跌家數）", "tried": breadth_tried, "reason": "未能核實"})
 
-    southbound, sb_tried = fetch_southbound_strict(trade_date)
     if southbound["totalNetBil"] is None or southbound.get("isStale") or southbound.get("date") != trade_date:
         reason = southbound.get("staleNote") or f"未能取得 {trade_date} 當日港股通淨買賣數據"
         unverified.append({"item": f"南向資金（{trade_date} 當日淨流入）", "tried": sb_tried, "reason": reason})
@@ -1850,13 +1990,14 @@ def main() -> None:
     completeness = calc_honest_completeness(trade_date, spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
 
     snapshot = {
-        "schemaVersion": "V4.8",
+        "schemaVersion": "V4.8.1",
         "eventDay": event_day,
         "mode": "github_auto",
         "tradeDate": trade_date,
         "collectedAt": collected_at,
         "cbbcDataDate": cbbc_meta.get("dataDate") or (trade_date if cbbc_zones else None),
         "cbbcUpdatedAt": cbbc_meta.get("updatedAt") or (collected_at if cbbc_zones else None),
+        "sameDayMergedFields": merged_notes,
         "completeness": completeness,
         "spot": spot,
         "futures": futures,
@@ -1875,10 +2016,16 @@ def main() -> None:
     }
 
     os.makedirs("data", exist_ok=True)
-    with open("data/latest.json", "w", encoding="utf-8") as f:
-        json.dump(snapshot, f, ensure_ascii=False, indent=2)
     with open(f"data/{trade_date}.json", "w", encoding="utf-8") as f:
         json.dump(snapshot, f, ensure_ascii=False, indent=2)
+
+    # V4.8.1 防時間倒流閘門：絕唔容許舊交易日覆蓋 data/latest.json
+    max_saved_date = get_max_existing_trade_date("data", today_hkt)
+    if max_saved_date is None or trade_date >= max_saved_date:
+        with open("data/latest.json", "w", encoding="utf-8") as f:
+            json.dump(snapshot, f, ensure_ascii=False, indent=2)
+    else:
+        print(f"[V4.8.1 防倒退警告] 本次抓到 {trade_date} < 已保存最新交易日 {max_saved_date}，拒絕覆蓋 data/latest.json！")
 
     dates = sorted(
         [fn[:-5] for fn in os.listdir("data") if re.match(r"^\d{4}-\d{2}-\d{2}\.json$", fn)],
@@ -1890,9 +2037,9 @@ def main() -> None:
     ledger = build_backtest_ledger("data", collected_at)
 
     print(
-        f"[V4.8 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
-        f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區) "
-        f"| 南向={southbound['totalNetBil']} {southbound['currency']} (date={southbound['date']}, stale={southbound['isStale']}) "
+        f"[V4.8.1 Collector] 完成：{trade_date} | 現貨={spot['close']} ({hsi_source}) "
+        f"| 期指日市={futures['dayClose']} | 結算={futures['settlement']} | OI={futures['oi']}({futures['oiChg']}) "
+        f"| 市寬={breadth['up']}/{breadth['down']} | 同日合併={merged_notes} "
         f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項 "
         f"| 回測帳本 T+5 已結算 {ledger['validSettledDays']['t5']}/20 日"
     )
