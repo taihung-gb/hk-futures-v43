@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-港股期貨審查員 V4.8.1 — 多源擇新防倒退 ＋ 同日缺口合併 ＋ 自動回測記分腳本
+港股期貨審查員 V4.8.2 — HKEX 臨時版重複 OI 攔截 ＋ 嚴禁 T+1 冒充夜期 ＋ 多源防倒退與自動回測腳本
 V4.7 定版核心修正（針對獨立審查挑錯）：
 1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
    直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
@@ -268,6 +268,15 @@ def fetch_hsi_ohlcv(data_dir: str = "data", today_hkt: Optional[str] = None) -> 
 # 二、恒指期貨：HKEX 官方日報 + 20 日均量自動回補 + etnet 實時
 # ==========================================
 def parse_hkex_hsif_report(text: str) -> Optional[Dict[str, Any]]:
+    """
+    解析 HKEX 官方恒指期貨日報 (hsifYYMMDD.htm)：
+    - 嚴格辨識標題狀態：(Final) 終版 vs (Provisional) 臨時版
+    - 保留 t1Close 僅作參考記錄，但嚴禁當作當日收市後夜期 (nightClose)
+    """
+    is_provisional = bool(re.search(r"\(\s*PROVISIONAL\s*\)", text, re.I))
+    is_final = (not is_provisional) and bool(re.search(r"\(\s*FINAL\s*\)", text, re.I))
+    report_status = "Provisional" if is_provisional else ("Final" if is_final else "Unknown")
+
     contracts = []
     row_pattern = re.compile(
         r"\b([A-Z]{3}-\d{2})\s+"
@@ -299,6 +308,9 @@ def parse_hkex_hsif_report(text: str) -> Optional[Dict[str, Any]]:
         next_ratio = round(nxt["oi"] / (front["oi"] + nxt["oi"]) * 100.0, 1)
 
     return {
+        "reportStatus": report_status,
+        "isFinal": is_final,
+        "isProvisional": is_provisional,
         "frontMonth": front["month"],
         "settlement": front["settlement"],
         "t1Close": front["t1Close"] if front["t1Close"] and front["t1Close"] > 0 else None,
@@ -347,7 +359,9 @@ def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tu
             break
 
         if d_str in records:
-            continue
+            # 近 2 個交易日若緩存屬 Provisional 臨時版或舊版未標示 isFinal，必須重新抓取以升級為 Final 終版
+            if delta > 2 or records[d_str].get("isFinal") is True:
+                continue
         if d_str in missing and delta >= 2:
             continue
 
@@ -388,8 +402,45 @@ def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tu
         if settl is not None and sp is not None:
             bases.append(settl - sp)
 
+    # V4.8.2 雙重檢查：HKEX 臨時版標記 + 與前一交易日 OI／OI增減完全重複檢查
+    oi_is_provisional = False
+    oi_unverified_reason = None
+    report_status = latest_rec.get("reportStatus", "Unknown") if latest_rec else None
+    if latest_rec:
+        is_prov_tag = bool(latest_rec.get("isProvisional"))
+        oi_dup_prev = False
+        prev_date_str = None
+        if len(valid_dates) >= 2:
+            prev_date_str = valid_dates[1]
+            prev_rec = trimmed_records[prev_date_str]
+            same_month = latest_rec.get("frontMonth") == prev_rec.get("frontMonth")
+            same_oi = (latest_rec.get("oi") is not None) and (latest_rec.get("oi") == prev_rec.get("oi"))
+            same_oichg = (latest_rec.get("oiChg") is not None) and (latest_rec.get("oiChg") == prev_rec.get("oiChg"))
+            same_total = (latest_rec.get("totalOi") is not None) and (latest_rec.get("totalOi") == prev_rec.get("totalOi"))
+            if same_month and same_oi and same_oichg and (latest_rec.get("oiChg") != 0 or same_total):
+                oi_dup_prev = True
+
+        if is_prov_tag and oi_dup_prev:
+            oi_is_provisional = True
+            oi_unverified_reason = (
+                f"HKEX 日報標示為 Provisional 臨時版，且 OI ({latest_rec.get('oi')})／增減 ({latest_rec.get('oiChg')}) "
+                f"與上日 ({prev_date_str}) 完全重複；已保留當日結算價與成交量並清空 OI"
+            )
+        elif is_prov_tag:
+            oi_is_provisional = True
+            oi_unverified_reason = "HKEX 日報標示為 Provisional 臨時版（未平倉量尚未最終結算）；已保留當日結算價與成交量並清空 OI"
+        elif oi_dup_prev:
+            oi_is_provisional = True
+            oi_unverified_reason = (
+                f"HKEX 日報 OI ({latest_rec.get('oi')}) 與增減 ({latest_rec.get('oiChg')}) 與上日 ({prev_date_str}) 完全相同，"
+                f"疑似臨時版沿用昨日舊數；已保留當日結算價與成交量並清空 OI"
+            )
+
     stats = {
         "latestDate": latest_date,
+        "reportStatus": report_status,
+        "oiIsProvisional": oi_is_provisional,
+        "oiUnverifiedReason": oi_unverified_reason,
         "vol20Avg": vol20_avg,
         "volSampleDays": len(vols),
         "avgBasis5d": round(sum(bases[:5]) / len(bases[:5]), 2) if len(bases) >= 3 else None,
@@ -415,6 +466,10 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
         "nextMonthOiRatio": None,
         "frontMonth": None,
         "hkexReportDate": None,
+        "hkexReportStatus": None,
+        "hkexIsStale": False,
+        "hkexOiProvisional": False,
+        "hkexOiProvisionalReason": None,
         "source": None,
     }
     sources_used = []
@@ -458,6 +513,7 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
     tried.extend(hk_tried)
     if latest_rec:
         out["hkexReportDate"] = hk_stats["latestDate"]
+        out["hkexReportStatus"] = hk_stats.get("reportStatus")
         out["vol20Avg"] = hk_stats["vol20Avg"]
         out["volSampleDays"] = hk_stats["volSampleDays"]
         out["avgBasis5d"] = hk_stats["avgBasis5d"]
@@ -466,14 +522,29 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
             out["hkexIsStale"] = False
             out["frontMonth"] = latest_rec["frontMonth"]
             out["settlement"] = latest_rec["settlement"]
-            out["oi"] = latest_rec["oi"]
-            out["oiChg"] = latest_rec["oiChg"]
-            out["nextMonthOiRatio"] = latest_rec["nextMonthOiRatio"]
             if latest_rec["combinedVolume"]:
                 out["volume"] = latest_rec["combinedVolume"]
-            if out["nightClose"] is None and latest_rec["t1Close"]:
-                out["nightClose"] = latest_rec["t1Close"]
-            sources_used.append(f"HKEX官方日報({hk_stats['latestDate']}，回補{hk_stats['volSampleDays']}日)")
+            # V4.8.2 嚴格口徑隔離：絕不用 HKEX 日報之 t1Close（屬前一晚開市前時段）冒充當晚收市後 nightClose！
+
+            if hk_stats.get("oiIsProvisional"):
+                out["hkexOiProvisional"] = True
+                out["hkexOiProvisionalReason"] = hk_stats.get("oiUnverifiedReason")
+                out["oi"] = None
+                out["oiChg"] = None
+                out["nextMonthOiRatio"] = None
+                sources_used.append(
+                    f"HKEX官方日報({hk_stats['latestDate']}·臨時版僅採結算與成交，回補{hk_stats['volSampleDays']}日)"
+                )
+            else:
+                out["hkexOiProvisional"] = False
+                out["hkexOiProvisionalReason"] = None
+                out["oi"] = latest_rec["oi"]
+                out["oiChg"] = latest_rec["oiChg"]
+                out["nextMonthOiRatio"] = latest_rec["nextMonthOiRatio"]
+                st_lbl = f"·{hk_stats['reportStatus']}" if hk_stats.get("reportStatus") else ""
+                sources_used.append(
+                    f"HKEX官方日報({hk_stats['latestDate']}{st_lbl}，回補{hk_stats['volSampleDays']}日)"
+                )
         else:
             out["hkexIsStale"] = True
             out["settlement"] = None
@@ -1860,16 +1931,26 @@ def merge_same_day_fields(
     if old.get("tradeDate") != trade_date:
         return futures, breadth, southbound, cbbc_zones, cbbc_meta, merged_notes
 
-    # 1. 期貨同日缺口保留（例如保留 20:04 嘅 etnet dayClose）
+    # 1. 期貨同日缺口保留（例如保留 20:04 嘅 etnet dayClose；嚴格防範舊版污染 t1Close／臨時版 OI 回流）
     old_fut = old.get("futures") or {}
+    old_fut_src = old_fut.get("source") or ""
+    old_ver = str(old.get("schemaVersion") or "")
     fut_preserved = []
-    for k in ("dayClose", "nightClose", "noi"):
+    for k in ("dayClose", "noi"):
         if futures.get(k) is None and old_fut.get(k) is not None:
             futures[k] = old_fut[k]
             fut_preserved.append(k)
-    # 若新一次 HKEX 反而未能抓到當日結算/OI，但同日舊檔已有當日 HKEX 確認值，亦保留
+    # nightClose 只喺舊檔明確來自 etnet 夜市（或本身已係 V4.8.2+ 純淨口徑）時先准保留，絕不繼承 V4.8.1 嘅 HKEX t1Close
+    if futures.get("nightClose") is None and old_fut.get("nightClose") is not None:
+        if ("etnet期指(夜市)" in old_fut_src) or (old_ver >= "V4.8.2"):
+            futures["nightClose"] = old_fut["nightClose"]
+            fut_preserved.append("nightClose")
+    # 若新一次 HKEX 短暫滯後，但同日舊檔已有當日 HKEX 確認值，僅保留已核實項目（OI 必須為 Final 終版先准保留）
     if futures.get("hkexIsStale") and (not old_fut.get("hkexIsStale")) and old_fut.get("hkexReportDate") == trade_date:
-        for k in ("settlement", "oi", "oiChg", "nextMonthOiRatio", "frontMonth", "volume", "hkexReportDate"):
+        safe_keys = ["settlement", "frontMonth", "volume", "hkexReportDate", "hkexReportStatus"]
+        if (not old_fut.get("hkexOiProvisional")) and old_fut.get("hkexReportStatus") == "Final":
+            safe_keys.extend(["oi", "oiChg", "nextMonthOiRatio"])
+        for k in safe_keys:
             if futures.get(k) is None and old_fut.get(k) is not None:
                 futures[k] = old_fut[k]
                 fut_preserved.append(k)
@@ -1962,8 +2043,18 @@ def main() -> None:
     if futures["settlement"] is None:
         unverified.append({"item": "當月期指結算價", "tried": fut_tried, "reason": "未能核實"})
     if futures["nightClose"] is None:
-        unverified.append({"item": "夜期收市價", "tried": fut_tried[:2], "reason": "未能核實"})
-    if futures["oi"] is None or futures["oiChg"] is None:
+        unverified.append({
+            "item": "夜期收市價（當晚收市後口徑）",
+            "tried": fut_tried[:1],
+            "reason": "etnet 夜期未能核實（V4.8.2 已嚴禁以 HKEX 日報 T+1 上晚收市價冒充當晚夜期）",
+        })
+    if futures.get("hkexOiProvisional"):
+        unverified.append({
+            "item": f"當月期指未平倉量 (OI)、單日增減及轉倉比例 ({trade_date})",
+            "tried": fut_tried,
+            "reason": futures.get("hkexOiProvisionalReason") or "HKEX 日報為臨時版或 OI 與上日重複，已清空 OI 防污染",
+        })
+    elif futures["oi"] is None or futures["oiChg"] is None:
         unverified.append({"item": "當月期指未平倉量 (OI) 或單日增減", "tried": fut_tried, "reason": "部分未能核實"})
     if futures["vol20Avg"] is None:
         unverified.append({"item": "期指 20 日均量", "tried": ["HKEX 官方日報回補"], "reason": "歷史樣本不足 5 日，未能核實"})
@@ -1990,7 +2081,7 @@ def main() -> None:
     completeness = calc_honest_completeness(trade_date, spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
 
     snapshot = {
-        "schemaVersion": "V4.8.1",
+        "schemaVersion": "V4.8.2",
         "eventDay": event_day,
         "mode": "github_auto",
         "tradeDate": trade_date,
@@ -2025,7 +2116,7 @@ def main() -> None:
         with open("data/latest.json", "w", encoding="utf-8") as f:
             json.dump(snapshot, f, ensure_ascii=False, indent=2)
     else:
-        print(f"[V4.8.1 防倒退警告] 本次抓到 {trade_date} < 已保存最新交易日 {max_saved_date}，拒絕覆蓋 data/latest.json！")
+        print(f"[V4.8.2 防倒退警告] 本次抓到 {trade_date} < 已保存最新交易日 {max_saved_date}，拒絕覆蓋 data/latest.json！")
 
     dates = sorted(
         [fn[:-5] for fn in os.listdir("data") if re.match(r"^\d{4}-\d{2}-\d{2}\.json$", fn)],
@@ -2037,7 +2128,7 @@ def main() -> None:
     ledger = build_backtest_ledger("data", collected_at)
 
     print(
-        f"[V4.8.1 Collector] 完成：{trade_date} | 現貨={spot['close']} ({hsi_source}) "
+        f"[V4.8.2 Collector] 完成：{trade_date} | 現貨={spot['close']} ({hsi_source}) "
         f"| 期指日市={futures['dayClose']} | 結算={futures['settlement']} | OI={futures['oi']}({futures['oiChg']}) "
         f"| 市寬={breadth['up']}/{breadth['down']} | 同日合併={merged_notes} "
         f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項 "
