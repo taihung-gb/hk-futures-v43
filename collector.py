@@ -1,18 +1,19 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-港股期貨審查員 V4.8 — GitHub Actions 嚴格口徑採集與自動回測記分腳本
+港股期貨審查員 V4.7 — GitHub Actions 嚴格口徑審計採集腳本
 V4.7 定版核心修正（針對獨立審查挑錯）：
 1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
    直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
 2. 強制「防舊扮新」日期核對閘門：
-   若南向數據日期 != 交易日 (tradeDate)，嚴格禁止代入資金評分，totalNetBil 強制設為 None，
-   誠實完整度扣除南向 6 分（絕不虛報 88/88），並強制寫入「未能核實清單」。
+   - 南向資金日期 != 交易日 (tradeDate)：嚴格禁止代入資金評分，totalNetBil 強制設為 None，扣 6 分。
+   - HKEX 期指日報日期 != 交易日 (tradeDate)：保留歷史均量／基差基線，當日結算/OI/增減/成交/下月佔比設為 None，扣分並留痕。
+   - BOCI/UBS 牛熊街貨日期 != 交易日 (tradeDate)：標記 isStale=True 並寫入「未能核實清單」，不給滿分。
+   - yfinance prevClose 與本地存檔前一日 close 偏差 > 5 點：寫入 prevCloseRef/prevCloseDiff 並留痕警示。
 3. 保留 V4.5 已驗證成功嘅 BOCI/UBS 對沖期指張數（Playwright）及 HKEX 20 日均量回補。
 """
 
 import json
-import math
 import os
 import re
 import time
@@ -368,6 +369,7 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
         "nextMonthOiRatio": None,
         "frontMonth": None,
         "hkexReportDate": None,
+        "hkexIsStale": False,
         "source": None,
     }
     sources_used = []
@@ -410,13 +412,14 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
     hk_stats, latest_rec, hk_tried = backfill_hkex_history(trade_date, spot_by_date)
     tried.extend(hk_tried)
     if latest_rec:
+        is_hkex_fresh = (hk_stats["latestDate"] == trade_date)
         out["hkexReportDate"] = hk_stats["latestDate"]
+        out["hkexIsStale"] = not is_hkex_fresh
         out["vol20Avg"] = hk_stats["vol20Avg"]
         out["volSampleDays"] = hk_stats["volSampleDays"]
         out["avgBasis5d"] = hk_stats["avgBasis5d"]
         out["avgBasis20d"] = hk_stats["avgBasis20d"]
-        if hk_stats["latestDate"] == trade_date:
-            out["hkexIsStale"] = False
+        if is_hkex_fresh:
             out["frontMonth"] = latest_rec["frontMonth"]
             out["settlement"] = latest_rec["settlement"]
             out["oi"] = latest_rec["oi"]
@@ -428,12 +431,13 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
                 out["nightClose"] = latest_rec["t1Close"]
             sources_used.append(f"HKEX官方日報({hk_stats['latestDate']}，回補{hk_stats['volSampleDays']}日)")
         else:
-            out["hkexIsStale"] = True
-            out["settlement"] = None
+            # 防舊扮新：HKEX 日報尚未更新至 trade_date，當日結算/OI/增減/成交不套用舊值
             out["oi"] = None
             out["oiChg"] = None
+            out["settlement"] = None
             out["nextMonthOiRatio"] = None
-            sources_used.append(f"HKEX歷史基線({hk_stats['latestDate']}，當日未更新)")
+            out["volume"] = None
+            sources_used.append(f"HKEX歷史基線(最新僅至{hk_stats['latestDate']}，未出{trade_date}日報)")
 
     out["source"] = " + ".join(dict.fromkeys(sources_used)) if sources_used else "未能核實"
     return out, tried
@@ -736,7 +740,6 @@ def fetch_breadth_etnet() -> Tuple[Dict[str, Any], List[str]]:
 # ==========================================
 # 五、南向資金（首選 HKEX 官方當日數據 data_tab_daily_YYYYMMDDe.js 港元口徑 ＋ 嚴格日期一致防呆）
 # ==========================================
-# 港交所主流 ETF 代號區間及關鍵詞（用於 HKEX 十大活躍港股通精確識別 ETF，避免誤傷普通正股）
 ETF_NAME_KEYWORDS = (
     "ETF", "TRACKER", "CSOP", "ISHARES", "CHINAAMC", "PREMIA", "GLOBAL X",
     "BOSERA", "E FUND", "SAMSUNG", "VALUE PARTNERS", "HANG SENG H", "HSCEI",
@@ -748,7 +751,6 @@ def is_hk_etf(code_str: str, name_str: str) -> bool:
     digits = re.sub(r"\D", "", str(code_str or ""))
     if digits:
         code = int(digits)
-        # HKEX ETF 專屬號碼段：2800-2849, 3000-3199, 3400-3499, 9000-9199, 9800-9849, 82800-83199
         if (
             (2800 <= code <= 2849)
             or (3000 <= code <= 3199)
@@ -763,14 +765,6 @@ def is_hk_etf(code_str: str, name_str: str) -> bool:
 
 
 def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
-    """
-    解析 HKEX 官方每日 Stock Connect JS 數據檔 (data_tab_daily_YYYYMMDDe.js)。
-    1. style==1：抽出 SSE Southbound 與 SZSE Southbound 總買入／總賣出（百萬港元）-> totalNetBil（億港元）
-    2. style==2：抽出十大活躍港股通（滬／深分開統計、互不重疊），識別 ETF 並計算：
-       - etfNetBil（十大活躍 ETF 合計淨買賣，億港元）
-       - nonEtfNetBil = totalNetBil - etfNetBil（非 ETF 淨買賣，億港元）
-       - effectiveNetBil = nonEtfNetBil * 1.0 + etfNetBil * 0.20（分解口徑有效淨流入，億港元）
-    """
     m = re.search(r"tabData\s*=\s*(\[.*\])", js_text, re.S)
     if not m:
         return None
@@ -784,7 +778,6 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
     sz_net_hkd_b = None
     found_date = None
     top10_channels_parsed = 0
-    top10_rows_total = 0
     etf_items: List[Dict[str, Any]] = []
 
     for block in arr:
@@ -829,7 +822,6 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
                         buy_mil, sell_mil = v1, v2
 
             elif style == 2:
-                # 十大活躍港股通：欄位順序通常為 [Rank, Stock Code, Stock Name, Buy Turnover(HKD), Sell Turnover(HKD), Total Turnover(HKD)]
                 parsed_rows_this_channel = 0
                 for r in tr_list:
                     tds = r.get("td", [])
@@ -857,10 +849,9 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
                         })
                 if parsed_rows_this_channel >= 1:
                     top10_channels_parsed += 1
-                    top10_rows_total += parsed_rows_this_channel
 
         if buy_mil is not None and sell_mil is not None:
-            net_bil = round((buy_mil - sell_mil) / 100.0, 2)  # 百萬港元 / 100 = 億港元
+            net_bil = round((buy_mil - sell_mil) / 100.0, 2)
             if channel == "SSE":
                 sh_net_hkd_b = net_bil
             elif channel == "SZSE":
@@ -881,7 +872,6 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
             "etfNetBil": etf_net,
             "nonEtfNetBil": non_etf_net,
             "effectiveNetBil": effective_net,
-            "top10RowsParsed": top10_rows_total,
             "etfItems": etf_items,
             "currency": "億港元",
         }
@@ -906,12 +896,6 @@ def parse_etnet_quota_latest(text: str) -> Optional[Dict[str, Any]]:
 
 
 def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]:
-    """
-    嚴格當日南向資金採集（V4.7 定版：支援非 ETF 100% + ETF 20% 分解口徑）：
-    1. 首選 HKEX 官方當日 Stock Connect JS 檔 (港元口徑 + 十大活躍 ETF 分解)
-    2. 次選 etnet 港股通額度 (人民幣口徑，嚴格要求日期 == trade_date，無 ETF 明細則標 etfBreakdownAvailable=False)
-    3. 若只有舊日數據（date != trade_date），嚴禁寫入 totalNetBil，必須標為 stale 並記入未能核實。
-    """
     tried: List[str] = []
     out: Dict[str, Any] = {
         "date": None,
@@ -945,7 +929,6 @@ def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]
                 "etfNetBil": parsed["etfNetBil"],
                 "nonEtfNetBil": parsed["nonEtfNetBil"],
                 "effectiveNetBil": parsed["effectiveNetBil"],
-                "top10RowsParsed": parsed.get("top10RowsParsed", 0),
                 "etfItems": parsed["etfItems"],
                 "currency": "億港元",
                 "isStale": False,
@@ -1083,17 +1066,20 @@ def calc_honest_completeness(trade_date: str, spot: Dict, ind: Dict, fut: Dict, 
         if ind.get(k) is not None:
             breakdown["indicators"] += 3
 
+    hkex_fresh = (fut.get("hkexReportDate") == trade_date)
     if fut.get("dayClose") is not None: breakdown["futures_oi"] += 4
-    if fut.get("settlement") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("settlement") is not None: breakdown["futures_oi"] += 4
     if fut.get("nightClose") is not None: breakdown["futures_oi"] += 4
     if fut.get("dayClose") is not None and spot.get("close") is not None: breakdown["futures_oi"] += 4
-    if fut.get("oi") is not None: breakdown["futures_oi"] += 4
-    if fut.get("oiChg") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("oi") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("oiChg") is not None: breakdown["futures_oi"] += 4
     if fut.get("volume") is not None: breakdown["futures_oi"] += 3
     if fut.get("vol20Avg") is not None: breakdown["futures_oi"] += 3
-    if fut.get("nextMonthOiRatio") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("nextMonthOiRatio") is not None: breakdown["futures_oi"] += 4
 
-    if cbbc_zones:
+    # 牛熊街貨必須日期等於 trade_date 先俾 14 分滿分
+    cbbc_fresh = bool(cbbc_zones) and (cbbc_meta.get("dataDate") == trade_date)
+    if cbbc_fresh:
         breakdown["cbbc"] += 6
         if cbbc_meta.get("unitType") == "futures_equivalent":
             breakdown["cbbc"] += 4
@@ -1110,17 +1096,10 @@ def calc_honest_completeness(trade_date: str, spot: Dict, ind: Dict, fut: Dict, 
     return {"verified": sum(breakdown.values()), "total": 88, "breakdown": breakdown}
 
 
-
 # ==========================================
 # 七、事件日自動偵測（指數換馬日／四巫日／MSCI／期指結算警示）
 # ==========================================
 def detect_event_day(trade_date: str) -> Dict[str, Any]:
-    """
-    依確定性日曆規則偵測指數換馬日（絕不猜測新聞，僅標註明確制度性換馬日）：
-    - 3/6/9/12 月第三個星期五：富時羅素 (FTSE) / 標普季度換馬日 ＋ 美股四巫日
-    - 3/6/9/12 月第一個星期五：恒指公司 (HSI) 季度檢討換馬參考日
-    - 2/5/8/11 月最後一個工作日：MSCI 季度／半年度指數換馬日
-    """
     out = {
         "isEventDay": False,
         "eventType": "normal",
@@ -1132,9 +1111,8 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
     except Exception:
         return out
 
-    m, d, wd = dt.month, dt.day, dt.weekday()  # wd: 0=Mon ... 4=Fri
+    m, d, wd = dt.month, dt.day, dt.weekday()
 
-    # 1. 3/6/9/12 月第三個星期五（15~21 號之間嘅星期五）：FTSE / S&P 季度換馬 + 四巫日
     if m in (3, 6, 9, 12) and wd == 4 and 15 <= d <= 21:
         return {
             "isEventDay": True,
@@ -1143,7 +1121,6 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
             "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，僅作事件日扭曲標註（資金分改採非ETF 100%＋ETF 20% 分解口徑，絕不疊加乘 0.5 重複打折）。",
         }
 
-    # 2. 3/6/9/12 月第一個星期五（1~7 號之間嘅星期五）：恒指季度檢討換馬
     if m in (3, 6, 9, 12) and wd == 4 and 1 <= d <= 7:
         return {
             "isEventDay": True,
@@ -1152,7 +1129,6 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
             "note": "恒指／國指／科指季度成分股及權重調整生效前收市競價，成交與南向流易受換倉扭曲，僅作事件日扭曲標註（資金分採非ETF 100%＋ETF 20% 分解口徑，不疊加乘 0.5）。",
         }
 
-    # 3. 2/5/8/11 月最後一個工作日：MSCI 換馬日
     if m in (2, 5, 8, 11) and wd < 5:
         nxt = dt + timedelta(days=1)
         while nxt.weekday() >= 5:
@@ -1166,621 +1142,6 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
             }
 
     return out
-
-
-
-# ==========================================
-# 八、V4.8 自動回測記分帳本引擎（三大維度＋四重防污染閘門）
-# ==========================================
-V43_FIXED_LADDERS = (21915.0, 22200.0, 23208.0, 23395.0, 23500.0, 23649.0)
-
-
-def _bt_norm_cdf(x: float) -> float:
-    return 0.5 * (1.0 + math.erf(x / math.sqrt(2.0)))
-
-
-def _bt_atr_reach_prob(dist: Optional[float], atr: Optional[float], days: int) -> Optional[float]:
-    if dist is None or atr is None or atr <= 0:
-        return None
-    if dist <= 0:
-        return 100.0
-    raw = 2.0 * (1.0 - _bt_norm_cdf(dist / (atr * math.sqrt(days)))) * 100.0
-    return max(0.1, min(85.0, raw))
-
-
-def _bt_is_evening_final_cbbc(snap: Dict[str, Any]) -> Tuple[bool, str]:
-    """
-    口徑硬閘門（防 17:30 舊街貨污染）：
-    1. cbbc.unitType == "futures_equivalent" 且有 zones
-    2. cbbcDataDate == tradeDate
-    3. 街貨更新時間或採集時間 >= 19:30 HKT（接受晚間 20:00 及 22:00 最終版；22:30 執行會覆蓋當日檔）
-    """
-    tdate = snap.get("tradeDate")
-    cbbc = snap.get("cbbc") or {}
-    zones = cbbc.get("zones") or []
-    if not tdate or not zones:
-        return False, "無街貨數據"
-    if cbbc.get("unitType") != "futures_equivalent":
-        return False, f"非對沖期指張數口徑 ({cbbc.get('unitType')})"
-    cbbc_date = snap.get("cbbcDataDate")
-    if cbbc_date != tdate:
-        return False, f"街貨日期 ({cbbc_date}) ≠ 交易日 ({tdate})"
-
-    for ts in (snap.get("cbbcUpdatedAt") or "", snap.get("collectedAt") or ""):
-        m = re.search(r"(\d{4}-\d{2}-\d{2})\s+(\d{2}):(\d{2})", ts)
-        if m:
-            d_part, hh, mm = m.group(1), int(m.group(2)), int(m.group(3))
-            if d_part > tdate:
-                return True, "ok_nextday_final"
-            if d_part == tdate and (hh * 60 + mm) >= (19 * 60 + 30):
-                return True, "ok_evening_final"
-    return False, "非晚間最終街貨（更新時間早於 19:30 HKT）"
-
-
-def _bt_enrich_zones(snap: Dict[str, Any]) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
-    """與前端 V4.7/V4.8 100% 同步嘅街貨機率與磁吸計算（基準封頂 85%、磁吸封頂 90%、細貨不加成）。"""
-    spot = snap.get("spot") or {}
-    ind = snap.get("indicators") or {}
-    cbbc = snap.get("cbbc") or {}
-    zones = cbbc.get("zones") or []
-    close_px = spot.get("close")
-    high_px = spot.get("high")
-    low_px = spot.get("low")
-    ema20 = ind.get("ema20")
-    atr = ind.get("atr14")
-    if close_px is None or atr is None or atr <= 0:
-        return [], []
-
-    active_bulls, active_bears = [], []
-    for z in zones:
-        ztype = z.get("type")
-        lo, hi = z.get("low"), z.get("high")
-        qty = z.get("qty")
-        if ztype not in ("bull", "bear") or lo is None or hi is None or qty is None:
-            continue
-        if ztype == "bull" and low_px is not None and low_px <= hi:
-            continue
-        if ztype == "bear" and high_px is not None and high_px >= lo:
-            continue
-        if ztype == "bull":
-            active_bulls.append(z)
-        else:
-            active_bears.append(z)
-
-    trend_down = (close_px < ema20) if ema20 is not None else True
-
-    def _calc_side(side_list: List[Dict[str, Any]]) -> List[Dict[str, Any]]:
-        total_qty = sum(float(z["qty"]) for z in side_list)
-        enriched = []
-        for z in side_list:
-            ztype = z["type"]
-            lo, hi = int(z["low"]), int(z["high"])
-            qty = float(z["qty"])
-            chg = z.get("chg")
-            share = round(qty / total_qty * 100.0, 1) if total_qty > 0 else 0.0
-            near_edge = lo if ztype == "bear" else hi
-            far_edge = hi if ztype == "bear" else lo
-            dist_near = round(abs(near_edge - close_px), 2)
-
-            p1 = _bt_atr_reach_prob(dist_near, atr, 1)
-            p3 = _bt_atr_reach_prob(dist_near, atr, 3)
-            p5 = _bt_atr_reach_prob(dist_near, atr, 5)
-
-            adj_neighbors = [float(o["qty"]) for o in side_list if abs(int(o["low"]) - lo) == 100]
-            neighbor_avg = (sum(adj_neighbors) / len(adj_neighbors)) if adj_neighbors else qty
-            neighbor_ratio = round(qty / neighbor_avg, 2) if neighbor_avg > 0 else 1.0
-
-            is_thin = (share < 5.0) or (qty < 150.0)
-            if not is_thin:
-                mult = 1.0 + min(0.14, (share / 100.0) * 0.35)
-                if neighbor_ratio > 1.2:
-                    mult += min(0.10, (neighbor_ratio - 1.0) * 0.12)
-                if chg is not None and float(chg) > 0:
-                    mult += min(0.10, (float(chg) / max(100.0, qty)) * 0.20)
-                with_trend = (trend_down and ztype == "bull") or ((not trend_down) and ztype == "bear")
-                mult += 0.04 if with_trend else -0.04
-            else:
-                mult = 0.96
-
-            def _cap(v: Optional[float]) -> Optional[float]:
-                return min(90.0, round(v * mult, 1)) if v is not None else None
-
-            res_tags: List[str] = []
-            if ema20 is not None and (lo - 50.0 <= ema20 <= hi + 50.0):
-                res_tags.append("RES_EMA20")
-            if any((lo - 50.0 <= lv <= hi + 50.0) for lv in V43_FIXED_LADDERS):
-                res_tags.append("RES_LADDER")
-
-            enriched.append({
-                "type": ztype,
-                "low": lo,
-                "high": hi,
-                "nearEdge": near_edge,
-                "farEdge": far_edge,
-                "qty": round(qty, 1),
-                "chg": chg,
-                "share": share,
-                "distNear": dist_near,
-                "isThinZone": is_thin,
-                "p1Atr": round(p1, 1) if p1 is not None else None,
-                "p3Atr": round(p3, 1) if p3 is not None else None,
-                "p5Atr": round(p5, 1) if p5 is not None else None,
-                "p1Magnet": _cap(p1),
-                "p3Magnet": _cap(p3),
-                "p5Magnet": _cap(p5),
-                "resonance": res_tags,
-            })
-
-        top2_lows = {z["low"] for z in sorted(enriched, key=lambda x: x["qty"], reverse=True)[:2]}
-        for z in enriched:
-            z["isHeavy"] = (z["share"] >= 15.0) or (z["low"] in top2_lows)
-        return enriched
-
-    return _calc_side(active_bulls), _calc_side(active_bears)
-
-
-def _bt_median(vals: List[float]) -> Optional[float]:
-    if not vals:
-        return None
-    s = sorted(vals)
-    n = len(s)
-    mid = n // 2
-    return round(s[mid] if n % 2 == 1 else (s[mid - 1] + s[mid]) / 2.0, 2)
-
-
-def _bt_mean(vals: List[float]) -> Optional[float]:
-    if not vals:
-        return None
-    return round(sum(vals) / len(vals), 2)
-
-
-def _bt_summarize_subset(records: List[Dict[str, Any]]) -> Dict[str, Any]:
-    def _calc_cal(horizon: str) -> Dict[str, Any]:
-        hit_key = f"hit{horizon}"
-        atr_key = f"p{horizon[0]}Atr"
-        mag_key = f"p{horizon[0]}Magnet"
-        obs = []
-        for rec in records:
-            for z in rec.get("allSettledZones", []):
-                y = z.get(hit_key)
-                pa = z.get(atr_key)
-                pm = z.get(mag_key)
-                if y is not None and pa is not None and pm is not None:
-                    obs.append((pa / 100.0, pm / 100.0, 1.0 if y else 0.0))
-        if not obs:
-            return {"count": 0, "brierAtr": None, "brierMagnet": None, "deltaBrier": None, "buckets": []}
-        b_atr = round(sum((a - y) ** 2 for a, _, y in obs) / len(obs), 4)
-        b_mag = round(sum((m - y) ** 2 for _, m, y in obs) / len(obs), 4)
-
-        bucket_defs = [("0–25%", 0.0, 0.25), ("25–50%", 0.25, 0.50), ("50–75%", 0.50, 0.75), ("75–90%", 0.75, 1.01)]
-        buckets = []
-        for label, lo_b, hi_b in bucket_defs:
-            sub = [(a, m, y) for a, m, y in obs if lo_b <= m < hi_b]
-            buckets.append({
-                "range": label,
-                "count": len(sub),
-                "avgPredAtrPct": round(sum(a for a, _, _ in sub) / len(sub) * 100.0, 1) if sub else None,
-                "avgPredMagnetPct": round(sum(m for _, m, _ in sub) / len(sub) * 100.0, 1) if sub else None,
-                "actualHitPct": round(sum(y for _, _, y in sub) / len(sub) * 100.0, 1) if sub else None,
-            })
-        return {
-            "count": len(obs),
-            "brierAtr": b_atr,
-            "brierMagnet": b_mag,
-            "deltaBrier": round(b_mag - b_atr, 4),
-            "buckets": buckets,
-        }
-
-    def _calc_duel(field_name: str) -> Dict[str, Any]:
-        wins = losses = ties = unhit = pending = 0
-        for rec in records:
-            d = rec.get(field_name)
-            if not d:
-                continue
-            oc = d.get("outcome5d")
-            if oc == "win":
-                wins += 1
-            elif oc == "loss":
-                losses += 1
-            elif oc == "tie_same_day":
-                ties += 1
-            elif oc == "unhit":
-                unhit += 1
-            else:
-                pending += 1
-        decided = wins + losses
-        return {
-            "wins": wins,
-            "losses": losses,
-            "tiesSameDay": ties,
-            "unhit": unhit,
-            "pending": pending,
-            "winRatePct": round(wins / decided * 100.0, 1) if decided > 0 else None,
-        }
-
-    def _init_res_grp() -> Dict[str, Any]:
-        return {"touched": 0, "sweepAndRun": 0, "touchAndReject": 0, "chopAbsorb": 0, "pending": 0}
-
-    res_plain = _init_res_grp()
-    res_with = _init_res_grp()
-    for rec in records:
-        for z in rec.get("heavyZones", []):
-            grp = res_with if z.get("resonance") else res_plain
-            pt = z.get("postTouchType")
-            if pt == "sweep_and_run":
-                grp["touched"] += 1
-                grp["sweepAndRun"] += 1
-            elif pt == "touch_and_reject":
-                grp["touched"] += 1
-                grp["touchAndReject"] += 1
-            elif pt == "chop_absorb":
-                grp["touched"] += 1
-                grp["chopAbsorb"] += 1
-            elif pt == "pending":
-                grp["pending"] += 1
-
-    def _finalize_res(g: Dict[str, Any]) -> Dict[str, Any]:
-        n = g["touched"]
-        return {
-            **g,
-            "sweepAndRunPct": round(g["sweepAndRun"] / n * 100.0, 1) if n > 0 else None,
-            "touchAndRejectPct": round(g["touchAndReject"] / n * 100.0, 1) if n > 0 else None,
-            "chopAbsorbPct": round(g["chopAbsorb"] / n * 100.0, 1) if n > 0 else None,
-        }
-
-    def _calc_ratio_group(cond_fn) -> Dict[str, Any]:
-        sub = [r for r in records if cond_fn(r)]
-        d3 = [r["fwdRet"]["d3Pct"] for r in sub if r.get("fwdRet", {}).get("d3Pct") is not None]
-        d5 = [r["fwdRet"]["d5Pct"] for r in sub if r.get("fwdRet", {}).get("d5Pct") is not None]
-        sweeps = [r["heavySideSweep5d"] for r in sub if r.get("heavySideSweep5d") is not None]
-        return {
-            "days": len(sub),
-            "settled5d": len(d5),
-            "avgRet3dPct": _bt_mean(d3),
-            "medRet3dPct": _bt_median(d3),
-            "avgRet5dPct": _bt_mean(d5),
-            "medRet5dPct": _bt_median(d5),
-            "heavySideSweep5dPct": round(sum(1 for x in sweeps if x) / len(sweeps) * 100.0, 1) if sweeps else None,
-        }
-
-    def _is_bull70(r: Dict) -> bool:
-        bp = (r.get("nearRatio") or {}).get("bullPct")
-        return bp is not None and bp >= 70.0
-
-    def _is_bull80(r: Dict) -> bool:
-        bp = (r.get("nearRatio") or {}).get("bullPct")
-        return bp is not None and bp >= 80.0
-
-    def _is_balanced(r: Dict) -> bool:
-        bp = (r.get("nearRatio") or {}).get("bullPct")
-        return bp is not None and 35.0 <= bp <= 65.0
-
-    def _is_bear70(r: Dict) -> bool:
-        bp = (r.get("nearRatio") or {}).get("bullPct")
-        return bp is not None and bp <= 30.0
-
-    extreme_matrix = {
-        "bull70Plus_all": _calc_ratio_group(_is_bull70),
-        "bull70Plus_aboveEma20": _calc_ratio_group(lambda r: _is_bull70(r) and r.get("aboveEma20") is True),
-        "bull70Plus_belowEma20": _calc_ratio_group(lambda r: _is_bull70(r) and r.get("aboveEma20") is False),
-        "bull80Plus_all": _calc_ratio_group(_is_bull80),
-        "balanced_all": _calc_ratio_group(_is_balanced),
-        "bear70Plus_all": _calc_ratio_group(_is_bear70),
-        "bear70Plus_aboveEma20": _calc_ratio_group(lambda r: _is_bear70(r) and r.get("aboveEma20") is True),
-        "bear70Plus_belowEma20": _calc_ratio_group(lambda r: _is_bear70(r) and r.get("aboveEma20") is False),
-    }
-
-    return {
-        "validDaysCount": len(records),
-        "calibration1d": _calc_cal("1d"),
-        "calibration3d": _calc_cal("3d"),
-        "calibration5d": _calc_cal("5d"),
-        "duelNearest5d": _calc_duel("duelNearest"),
-        "duelMax5d": _calc_duel("duelMax"),
-        "resonance": {
-            "plain": _finalize_res(res_plain),
-            "withEmaOrLadder": _finalize_res(res_with),
-        },
-        "extremeRatio": extreme_matrix,
-    }
-
-
-def build_backtest_ledger(data_dir: str = "data", updated_at: str = "") -> Dict[str, Any]:
-    """掃描 data/YYYY-MM-DD.json 快照，自動對過去第 1／3／5 個交易日進行無未來函數對數。"""
-    snapshots: Dict[str, Dict[str, Any]] = {}
-    actual_ohlc: Dict[str, Dict[str, float]] = {}
-
-    if os.path.isdir(data_dir):
-        for fn in sorted(os.listdir(data_dir)):
-            if not re.match(r"^\d{4}-\d{2}-\d{2}\.json$", fn):
-                continue
-            try:
-                with open(os.path.join(data_dir, fn), "r", encoding="utf-8") as fh:
-                    snap = json.load(fh)
-                tdate = snap.get("tradeDate") or fn[:-5]
-                snapshots[tdate] = snap
-                for bar in snap.get("ohlcv") or []:
-                    bd = bar.get("date")
-                    if bd and None not in (bar.get("high"), bar.get("low"), bar.get("close")):
-                        actual_ohlc[bd] = {
-                            "open": float(bar.get("open", bar["close"])),
-                            "high": float(bar["high"]),
-                            "low": float(bar["low"]),
-                            "close": float(bar["close"]),
-                        }
-                sp = snap.get("spot") or {}
-                if None not in (sp.get("high"), sp.get("low"), sp.get("close")):
-                    actual_ohlc[tdate] = {
-                        "open": float(sp.get("open", sp["close"])),
-                        "high": float(sp["high"]),
-                        "low": float(sp["low"]),
-                        "close": float(sp["close"]),
-                    }
-            except Exception:
-                continue
-
-    sorted_market_dates = sorted(actual_ohlc.keys())
-    date_to_idx = {d: i for i, d in enumerate(sorted_market_dates)}
-    snap_dates = sorted(snapshots.keys())
-
-    near_chg_history: Dict[str, Tuple[float, float]] = {}
-    records_full: List[Dict[str, Any]] = []
-    skipped_log: List[Dict[str, str]] = []
-
-    for tdate in snap_dates:
-        snap = snapshots[tdate]
-        valid_cbbc, reason = _bt_is_evening_final_cbbc(snap)
-        if not valid_cbbc:
-            skipped_log.append({"date": tdate, "reason": reason})
-            continue
-        if tdate not in date_to_idx:
-            skipped_log.append({"date": tdate, "reason": "缺少當日現貨 OHLC"})
-            continue
-
-        bulls, bears = _bt_enrich_zones(snap)
-        if not bulls or not bears:
-            skipped_log.append({"date": tdate, "reason": "缺少有效未觸及牛熊區或 ATR14"})
-            continue
-
-        idx_t = date_to_idx[tdate]
-        fwd_dates = sorted_market_dates[idx_t + 1 :]
-        spot = snap["spot"]
-        ind = snap.get("indicators") or {}
-        close_px = float(spot["close"])
-        ema20 = ind.get("ema20")
-        atr14 = float(ind["atr14"])
-        ev = snap.get("eventDay") or detect_event_day(tdate)
-        is_event = bool(ev.get("isEventDay"))
-
-        def _settle_zone(z: Dict[str, Any]) -> Dict[str, Any]:
-            ztype, lo, hi = z["type"], z["low"], z["high"]
-
-            def _hit_within(k: int) -> Optional[bool]:
-                if len(fwd_dates) < k:
-                    return None
-                window = [actual_ohlc[d] for d in fwd_dates[:k]]
-                if ztype == "bear":
-                    return any(b["high"] >= lo for b in window)
-                return any(b["low"] <= hi for b in window)
-
-            def _sweep_within(k: int) -> Optional[bool]:
-                if len(fwd_dates) < k:
-                    return None
-                window = [actual_ohlc[d] for d in fwd_dates[:k]]
-                if ztype == "bear":
-                    return any(b["high"] >= hi for b in window)
-                return any(b["low"] <= lo for b in window)
-
-            hit1 = _hit_within(1)
-            hit3 = _hit_within(3)
-            hit5 = _hit_within(5)
-            sweep3 = _sweep_within(3)
-
-            post_touch = "not_touched"
-            first_touch_day = None
-            if z.get("isHeavy"):
-                for j, d_str in enumerate(fwd_dates[:5]):
-                    bar = actual_ohlc[d_str]
-                    if (ztype == "bear" and bar["high"] >= lo) or (ztype == "bull" and bar["low"] <= hi):
-                        first_touch_day = j
-                        break
-                if first_touch_day is None:
-                    post_touch = "pending" if len(fwd_dates) < 5 else "not_touched"
-                else:
-                    if len(fwd_dates) < first_touch_day + 3:
-                        post_touch = "pending"
-                    else:
-                        seg = [actual_ohlc[d] for d in fwd_dates[first_touch_day : first_touch_day + 3]]
-                        c_end = seg[-1]["close"]
-                        if ztype == "bear":
-                            max_h = max(b["high"] for b in seg)
-                            crossed_far = max_h >= hi
-                            held_far = c_end > hi
-                            run_ext = max_h >= (hi + 0.5 * atr14)
-                            if crossed_far and (held_far or (run_ext and c_end >= lo)):
-                                post_touch = "sweep_and_run"
-                            elif (not held_far) and (max_h - c_end) >= (0.5 * atr14):
-                                post_touch = "touch_and_reject"
-                            else:
-                                post_touch = "chop_absorb"
-                        else:
-                            min_l = min(b["low"] for b in seg)
-                            crossed_far = min_l <= lo
-                            held_far = c_end < lo
-                            run_ext = min_l <= (lo - 0.5 * atr14)
-                            if crossed_far and (held_far or (run_ext and c_end <= hi)):
-                                post_touch = "sweep_and_run"
-                            elif (not held_far) and (c_end - min_l) >= (0.5 * atr14):
-                                post_touch = "touch_and_reject"
-                            else:
-                                post_touch = "chop_absorb"
-
-            return {
-                **z,
-                "hit1d": hit1,
-                "hit3d": hit3,
-                "hit5d": hit5,
-                "sweep3d": sweep3,
-                "postTouchType": post_touch,
-            }
-
-        settled_bulls = [_settle_zone(z) for z in bulls]
-        settled_bears = [_settle_zone(z) for z in bears]
-        all_settled = settled_bulls + settled_bears
-        heavy_zones = [z for z in all_settled if z.get("isHeavy")]
-
-        def _settle_duel(b_zone: Dict[str, Any], s_zone: Dict[str, Any]) -> Dict[str, Any]:
-            favored = "bear" if (s_zone["p3Magnet"] or 0) >= (b_zone["p3Magnet"] or 0) else "bull"
-            outcome = "pending"
-            for d_str in fwd_dates[:5]:
-                bar = actual_ohlc[d_str]
-                bear_hit = bar["high"] >= s_zone["low"]
-                bull_hit = bar["low"] <= b_zone["high"]
-                if bear_hit and bull_hit:
-                    outcome = "tie_same_day"
-                    break
-                if bear_hit:
-                    outcome = "win" if favored == "bear" else "loss"
-                    break
-                if bull_hit:
-                    outcome = "win" if favored == "bull" else "loss"
-                    break
-            else:
-                if len(fwd_dates) >= 5:
-                    outcome = "unhit"
-            return {
-                "favored": favored,
-                "bearLow": s_zone["low"],
-                "bullHigh": b_zone["high"],
-                "bearP3": s_zone["p3Magnet"],
-                "bullP3": b_zone["p3Magnet"],
-                "outcome5d": outcome,
-            }
-
-        nearest_bull = min(settled_bulls, key=lambda z: z["distNear"])
-        nearest_bear = min(settled_bears, key=lambda z: z["distNear"])
-        max_bull = max(settled_bulls, key=lambda z: z["qty"])
-        max_bear = max(settled_bears, key=lambda z: z["qty"])
-
-        duel_nearest = _settle_duel(nearest_bull, nearest_bear)
-        duel_max = _settle_duel(max_bull, max_bear)
-
-        near_bulls = [z for z in settled_bulls if z["distNear"] <= 1000.0]
-        near_bears = [z for z in settled_bears if z["distNear"] <= 1000.0]
-        nb_qty = round(sum(z["qty"] for z in near_bulls), 1)
-        ns_qty = round(sum(z["qty"] for z in near_bears), 1)
-        near_total = nb_qty + ns_qty
-        bull_pct = round(nb_qty / near_total * 100.0, 1) if near_total > 0 else None
-        bear_pct = round(ns_qty / near_total * 100.0, 1) if near_total > 0 else None
-
-        nb_chg = round(sum(float(z["chg"]) for z in near_bulls if z.get("chg") is not None), 1)
-        ns_chg = round(sum(float(z["chg"]) for z in near_bears if z.get("chg") is not None), 1)
-        near_chg_history[tdate] = (nb_chg, ns_chg)
-        recent_3 = [d for d in snap_dates if d <= tdate][-3:]
-        net_add_3d_bull = round(sum(near_chg_history[d][0] for d in recent_3 if d in near_chg_history), 1)
-        net_add_3d_bear = round(sum(near_chg_history[d][1] for d in recent_3 if d in near_chg_history), 1)
-
-        heavy_side_sweep_5d = None
-        if bull_pct is not None and len(fwd_dates) >= 5:
-            if bull_pct >= 70.0:
-                top2_near_bull = sorted(near_bulls, key=lambda z: z["distNear"])[:2]
-                heavy_side_sweep_5d = any(z["hit5d"] for z in top2_near_bull) if top2_near_bull else None
-            elif bull_pct <= 30.0:
-                top2_near_bear = sorted(near_bears, key=lambda z: z["distNear"])[:2]
-                heavy_side_sweep_5d = any(z["hit5d"] for z in top2_near_bear) if top2_near_bear else None
-
-        def _fwd_ret(k: int) -> Optional[float]:
-            if len(fwd_dates) < k:
-                return None
-            c_k = actual_ohlc[fwd_dates[k - 1]]["close"]
-            return round((c_k - close_px) / close_px * 100.0, 2)
-
-        records_full.append({
-            "date": tdate,
-            "isEventDay": is_event,
-            "eventLabel": ev.get("eventLabel"),
-            "cbbcUpdatedAt": snap.get("cbbcUpdatedAt"),
-            "spotClose": close_px,
-            "ema20": ema20,
-            "aboveEma20": (close_px > ema20) if ema20 is not None else None,
-            "atr14": atr14,
-            "nearRatio": {
-                "windowPts": 1000,
-                "bullQty": nb_qty,
-                "bearQty": ns_qty,
-                "bullPct": bull_pct,
-                "bearPct": bear_pct,
-                "netAdd3dBull": net_add_3d_bull,
-                "netAdd3dBear": net_add_3d_bear,
-            },
-            "duelNearest": duel_nearest,
-            "duelMax": duel_max,
-            "heavySideSweep5d": heavy_side_sweep_5d,
-            "fwdRet": {"d1Pct": _fwd_ret(1), "d3Pct": _fwd_ret(3), "d5Pct": _fwd_ret(5)},
-            "heavyZones": heavy_zones,
-            "allSettledZones": all_settled,
-        })
-
-    ex_event_records = [r for r in records_full if not r["isEventDay"]]
-    t1_days = sum(1 for r in records_full if r["fwdRet"]["d1Pct"] is not None)
-    t3_days = sum(1 for r in records_full if r["fwdRet"]["d3Pct"] is not None)
-    t5_days = sum(1 for r in records_full if r["fwdRet"]["d5Pct"] is not None)
-    unlocked = t5_days >= 20
-
-    compact_records = []
-    for r in reversed(records_full):
-        compact_records.append({
-            "date": r["date"],
-            "isEventDay": r["isEventDay"],
-            "cbbcUpdatedAt": r["cbbcUpdatedAt"],
-            "spotClose": r["spotClose"],
-            "ema20": r["ema20"],
-            "aboveEma20": r["aboveEma20"],
-            "atr14": r["atr14"],
-            "nearRatio": r["nearRatio"],
-            "duelNearest": r["duelNearest"],
-            "duelMax": r["duelMax"],
-            "heavySideSweep5d": r["heavySideSweep5d"],
-            "fwdRet": r["fwdRet"],
-            "trackedHeavyZones": [
-                {
-                    "type": z["type"],
-                    "low": z["low"],
-                    "high": z["high"],
-                    "qty": z["qty"],
-                    "share": z["share"],
-                    "p3Atr": z["p3Atr"],
-                    "p3Magnet": z["p3Magnet"],
-                    "resonance": z["resonance"],
-                    "hit1d": z["hit1d"],
-                    "hit3d": z["hit3d"],
-                    "hit5d": z["hit5d"],
-                    "postTouchType": z["postTouchType"],
-                }
-                for z in r["heavyZones"]
-            ],
-        })
-
-    ledger = {
-        "schemaVersion": "V4.8-Backtest",
-        "updatedAt": updated_at,
-        "minDaysRequired": 20,
-        "totalSnapshotsScanned": len(snap_dates),
-        "validSnapshotsCount": len(records_full),
-        "validSettledDays": {"t1": t1_days, "t3": t3_days, "t5": t5_days},
-        "unlocked": unlocked,
-        "summary": {
-            "allDays": _bt_summarize_subset(records_full),
-            "exEventDays": _bt_summarize_subset(ex_event_records),
-        },
-        "skippedSnapshots": skipped_log[-20:],
-        "records": compact_records,
-    }
-
-    os.makedirs(data_dir, exist_ok=True)
-    with open(os.path.join(data_dir, "backtest_ledger.json"), "w", encoding="utf-8") as f:
-        json.dump(ledger, f, ensure_ascii=False, indent=2)
-    return ledger
 
 
 def main() -> None:
@@ -1801,21 +1162,45 @@ def main() -> None:
         latest = ohlcv[-1]
         prev = ohlcv[-2] if len(ohlcv) >= 2 else latest
         trade_date = latest["date"]
+
+        # yfinance prevClose 與本地存檔前一日 close 交叉對照
+        prev_close_val = prev["close"]
+        prev_file = f"data/{prev['date']}.json"
+        prev_ref_close = None
+        if os.path.exists(prev_file):
+            try:
+                with open(prev_file, "r", encoding="utf-8") as f:
+                    prev_ref_close = json.load(f).get("spot", {}).get("close")
+            except Exception:
+                prev_ref_close = None
+        prev_close_diff = (
+            round(prev_close_val - prev_ref_close, 2)
+            if isinstance(prev_ref_close, (int, float)) else None
+        )
+        if prev_close_diff is not None and abs(prev_close_diff) > 5.0:
+            unverified.append({
+                "item": f"前日收市價對照（{prev['date']}）",
+                "tried": ["yfinance ^HSI", prev_file],
+                "reason": f"yfinance prevClose={prev_close_val} 與本地存檔 {prev_ref_close} 相差 {prev_close_diff:+.2f} 點",
+            })
+
         spot = {
             "open": latest["open"], "high": latest["high"], "low": latest["low"],
-            "close": latest["close"], "prevClose": prev["close"], "source": hsi_source,
+            "close": latest["close"], "prevClose": prev_close_val,
+            "prevCloseRef": prev_ref_close, "prevCloseDiff": prev_close_diff,
+            "source": hsi_source,
         }
         indicators = calc_indicators(ohlcv)
 
     futures, fut_tried = fetch_futures_combined(trade_date, spot_by_date)
-    if futures["dayClose"] is None:
-        unverified.append({"item": "當月恒指期貨日市收市價", "tried": fut_tried[:2], "reason": "未能核實"})
     if futures.get("hkexIsStale"):
         unverified.append({
-            "item": f"當日 HKEX 期指日報 ({trade_date})",
+            "item": f"當日 HKEX 期指日報（{trade_date}）",
             "tried": fut_tried,
-            "reason": f"HKEX 日報尚未更新至 {trade_date} (最新僅有 {futures.get('hkexReportDate')})，已保留歷史均量／基差基線並清空當日結算/OI/增減",
+            "reason": f"HKEX 日報尚未更新至 {trade_date}（最新僅有 {futures.get('hkexReportDate')}），已保留歷史均量／基差基線並清空當日結算/OI/增減",
         })
+    if futures["dayClose"] is None:
+        unverified.append({"item": "當月恒指期貨日市收市價", "tried": fut_tried[:2], "reason": "未能核實"})
     if futures["settlement"] is None:
         unverified.append({"item": "當月期指結算價", "tried": fut_tried, "reason": "未能核實"})
     if futures["nightClose"] is None:
@@ -1826,8 +1211,18 @@ def main() -> None:
         unverified.append({"item": "期指 20 日均量", "tried": ["HKEX 官方日報回補"], "reason": "歷史樣本不足 5 日，未能核實"})
 
     cbbc_zones, cbbc_meta, cbbc_tried = fetch_cbbc_zones(spot.get("close"))
+    cbbc_date = cbbc_meta.get("dataDate")
+    cbbc_is_fresh = bool(cbbc_zones) and (cbbc_date == trade_date)
+    cbbc_stale_note = None
     if not cbbc_zones:
         unverified.append({"item": "牛熊證 100 點區間街貨分佈", "tried": cbbc_tried, "reason": "未能核實（可於分頁⑦貼上）"})
+    elif not cbbc_is_fresh:
+        cbbc_stale_note = f"僅取得 {cbbc_date or '未知日期'} 街貨（更新 {cbbc_meta.get('updatedAt')}），非 {trade_date} 最終收市口徑"
+        unverified.append({
+            "item": f"牛熊證街貨分佈（{trade_date} 當日口徑）",
+            "tried": cbbc_tried,
+            "reason": cbbc_stale_note,
+        })
     elif cbbc_meta.get("unitType") != "futures_equivalent":
         unverified.append({"item": "牛熊證對沖期指張數口徑及當日增減", "tried": cbbc_tried, "reason": "BOCI 與 UBS 均受限，已降級為 etnet 萬股聚合"})
 
@@ -1850,12 +1245,12 @@ def main() -> None:
     completeness = calc_honest_completeness(trade_date, spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
 
     snapshot = {
-        "schemaVersion": "V4.8",
+        "schemaVersion": "V4.7-Final",
         "eventDay": event_day,
         "mode": "github_auto",
         "tradeDate": trade_date,
         "collectedAt": collected_at,
-        "cbbcDataDate": cbbc_meta.get("dataDate") or (trade_date if cbbc_zones else None),
+        "cbbcDataDate": cbbc_date or (trade_date if cbbc_zones else None),
         "cbbcUpdatedAt": cbbc_meta.get("updatedAt") or (collected_at if cbbc_zones else None),
         "completeness": completeness,
         "spot": spot,
@@ -1869,6 +1264,8 @@ def main() -> None:
             "unitType": cbbc_meta["unitType"],
             "unitLabel": cbbc_meta["unitLabel"],
             "hasDailyChg": cbbc_meta["hasDailyChg"],
+            "isStale": bool(cbbc_zones) and (not cbbc_is_fresh),
+            "staleNote": cbbc_stale_note,
             "zones": cbbc_zones or [],
         },
         "unverified": unverified,
@@ -1887,14 +1284,12 @@ def main() -> None:
     with open("data/index.json", "w", encoding="utf-8") as f:
         json.dump({"updatedAt": collected_at, "dates": dates}, f, ensure_ascii=False, indent=2)
 
-    ledger = build_backtest_ledger("data", collected_at)
-
     print(
-        f"[V4.8 Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
-        f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區) "
+        f"[V4.7-Final Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
+        f"| HKEX日期={futures['hkexReportDate']}(stale={futures['hkexIsStale']}) "
+        f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區, date={cbbc_date}, stale={not cbbc_is_fresh}) "
         f"| 南向={southbound['totalNetBil']} {southbound['currency']} (date={southbound['date']}, stale={southbound['isStale']}) "
-        f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項 "
-        f"| 回測帳本 T+5 已結算 {ledger['validSettledDays']['t5']}/20 日"
+        f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項 | merge={len(merged_notes)}"
     )
 
 
