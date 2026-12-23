@@ -7,10 +7,10 @@
     "note": null
   },
   "mode": "github_auto",
-  "tradeDate": "2026-12-22",
-  "collectedAt": "2026-12-22 23:13 HKT",
+  "tradeDate": "2026-12-23",
+  "collectedAt": "2026-12-23 18:18 HKT",
   "cbbcDataDate": "2026-12-22",
-  "cbbcUpdatedAt": "2026-12-22 22:05 HKT",
+  "cbbcUpdatedAt": "2026-12-23 08:05 HKT",
   "completeness": {
     "verified": 74,
     "total": 88,
@@ -24,10 +24,10 @@
     }
   },
   "spot": {
-    "open": 22196.64,
-    "high": 22342.33,
-    "low": 22154.74,
-    "close": 22230.68,
+    "open": 22422.93,
+    "high": 22858.21,
+    "low": 22422.93,
+    "close": 22593.49,
     "prevClose": 22214.8,
     "source": "Yahoo Finance (yfinance ^HSI 日線)"
   },
@@ -41,18 +41,18 @@
     "volume": 74201,
     "vol20Avg": 81949,
     "volSampleDays": 20,
-    "avgBasis5d": 28.88,
-    "avgBasis20d": -4.38,
+    "avgBasis5d": 22.94,
+    "avgBasis20d": -7.68,
     "nextMonthOiRatio": 15.0,
     "frontMonth": "DEC-26",
     "hkexReportDate": "2026-12-22",
     "source": "HKEX官方日報(2026-12-22，回補20日)"
   },
   "indicators": {
-    "ema20": 22404.25,
-    "macdHist": 33.11,
-    "rsi14": 42.33,
-    "atr14": 329.94
+    "ema20": 22439.11,
+    "macdHist": 55.86,
+    "rsi14": 50.03,
+    "atr14": 362.61
   },
   "breadth": {
     "up": null,
@@ -64,19 +64,19 @@
     "source": "未能核實"
   },
   "southbound": {
-    "date": "2026-12-22",
-    "shNetBil": 22.98,
-    "szNetBil": -37.07,
-    "totalNetBil": -14.09,
+    "date": "2026-12-23",
+    "shNetBil": -26.61,
+    "szNetBil": 7.38,
+    "totalNetBil": -19.23,
     "etfBreakdownAvailable": true,
     "etfNetBil": 0,
-    "nonEtfNetBil": -14.09,
-    "effectiveNetBil": -14.09,
+    "nonEtfNetBil": -19.23,
+    "effectiveNetBil": -19.23,
     "etfItems": [],
     "currency": "億港元",
     "isStale": false,
     "staleNote": null,
-    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-22 億港元）"
+    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-23 億港元）"
   },
   "ohlcv": [
     {
@@ -392,11 +392,11 @@
       "volume": 2662200000
     },
     {
-      "date": "2026-12-22",
-      "open": 22196.64,
-      "high": 22342.33,
-      "low": 22154.74,
-      "close": 22230.68,
+      "date": "2026-12-23",
+      "open": 22422.93,
+      "high": 22858.21,
+      "low": 22422.93,
+      "close": 22593.49,
       "volume": 0
     }
   ],
@@ -609,7 +609,7 @@
       "item": "當月恒指期貨日市收市價",
       "tried": [
         "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261222.htm)"
+        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261223.htm)"
       ],
       "reason": "未能核實"
     },
