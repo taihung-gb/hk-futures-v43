@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>港股期貨審查員 V4.8 — 嚴格口徑與自動回測審計終端</title>
+<title>港股期貨審查員 V4.8.3 — 轉倉期識別＋兩月合計淨 OI＋自動回測終端</title>
 <style>
   :root {
     --bg: #080d1a;
@@ -169,7 +169,7 @@
   <header>
     <div class="top-row">
       <div>
-        <h1>港股期貨審查員 V4.8 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
+        <h1>港股期貨審查員 V4.8.3 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
         <div class="subtitle">資金分解口徑為主分（不疊加 ×0.5）＋ 自動回測記分帳本（滿 20 個有效交易日解鎖三維模型裁決）。</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -373,9 +373,29 @@ function resolveEventDay(tradeDate, backendEvent, overrideMode) {
 }
 
 function evaluateOiDirection(spot, fut) {
+  const isRollover = fut.nextMonthOiRatio != null && fut.nextMonthOiRatio > 30;
   if (spot.close == null || spot.prevClose == null || fut.oiChg == null) {
-    return { confirmed: false, scoreAdj: 0, label: "未能核實", detail: "缺少現貨收市或 OI 增減數據" };
+    return { confirmed: false, isRollover, scoreAdj: 0, label: "未能核實", detail: "缺少現貨收市或 OI 增減數據" };
   }
+
+  // V4.8.3 優先規則：下月 OI 佔比 >30% 屬轉倉高峰期，現月 OI 驟減與成交放大受轉倉扭曲，強制不計方向分 (+0)
+  if (isRollover) {
+    const fChgTxt = `${fut.oiChg >= 0 ? "+" : ""}${Math.round(fut.oiChg).toLocaleString("en-US")}`;
+    let combDetail = `下月 OI 佔比達 ${fut.nextMonthOiRatio}% (>30%)，現月 OI ${fChgTxt} 與成交倍增主要反映跨月轉倉，不作方向計分 (+0)`;
+    if (fut.combinedOi != null && fut.combinedOiChg != null) {
+      const nChgTxt = fut.nextMonthOiChg != null ? `${fut.nextMonthOiChg >= 0 ? "+" : ""}${Math.round(fut.nextMonthOiChg).toLocaleString("en-US")}` : "—";
+      const cChgTxt = `${fut.combinedOiChg >= 0 ? "+" : ""}${Math.round(fut.combinedOiChg).toLocaleString("en-US")}`;
+      combDetail = `現月(${fut.frontMonth || "當月"}) ${fChgTxt}、下月(${fut.nextMonth || "下月"}) ${nChgTxt}；兩月合計 OI ${Math.round(fut.combinedOi).toLocaleString("en-US")}（實際淨變動 ${cChgTxt} 張），屬跨月轉倉主導，不計方向分 (+0)`;
+    }
+    return {
+      confirmed: false,
+      isRollover: true,
+      scoreAdj: 0,
+      label: `轉倉高峰期（下月佔比 ${fut.nextMonthOiRatio}%，不計分）`,
+      detail: combDetail
+    };
+  }
+
   const dayUp = spot.close > spot.prevClose;
   const dayDown = spot.close < spot.prevClose;
   const hasOhlc = spot.open != null && spot.high != null && spot.low != null && spot.high > spot.low;
@@ -390,7 +410,7 @@ function evaluateOiDirection(spot, fut) {
       ? `OI +${fut.oiChg} 可能屬淡倉加注或對沖`
       : `OI ${fut.oiChg} 屬減倉／平倉減槓桿`;
     return {
-      confirmed: false, scoreAdj: 0,
+      confirmed: false, isRollover: false, scoreAdj: 0,
       label: `方向未明（${candleDesc}，不計分）`,
       detail: `收市高於上日但呈${candleDesc}，${oiDesc}，方向未證實不給分 (+0)`
     };
@@ -401,18 +421,18 @@ function evaluateOiDirection(spot, fut) {
       ? `OI +${fut.oiChg} 可能屬低位博反彈或對沖`
       : `OI ${fut.oiChg} 屬減倉／平倉減槓桿`;
     return {
-      confirmed: false, scoreAdj: 0,
+      confirmed: false, isRollover: false, scoreAdj: 0,
       label: `方向未明（${candleDesc}，不計分）`,
       detail: `收市低於上日但呈${candleDesc}，${oiDesc}，方向未證實不給分 (+0)`
     };
   }
   if (Math.abs(fut.oiChg) < 500) {
-    return { confirmed: false, scoreAdj: 0, label: "OI 變動輕微（中性）", detail: `單日變動 ${fut.oiChg >= 0 ? "+" : ""}${fut.oiChg} 張（<500），不計分 (+0)` };
+    return { confirmed: false, isRollover: false, scoreAdj: 0, label: "OI 變動輕微（中性）", detail: `單日變動 ${fut.oiChg >= 0 ? "+" : ""}${fut.oiChg} 張（<500），不計分 (+0)` };
   }
-  if (dayUp && fut.oiChg > 0) return { confirmed: true, scoreAdj: 8, label: "價升陽燭＋OI 升 → 推論：偏新長倉", detail: "日內陽燭確認，OI 增倉 (+8)" };
-  if (dayUp && fut.oiChg < 0) return { confirmed: true, scoreAdj: 2, label: "價升＋OI 跌 → 推論：空倉回補", detail: "空倉回補屬中性偏穩 (+2)" };
-  if (dayDown && fut.oiChg > 0) return { confirmed: true, scoreAdj: -8, label: "價跌陰燭＋OI 升 → 推論：偏新空倉", detail: "日內陰燭確認，OI 增倉 (-8)" };
-  return { confirmed: true, scoreAdj: -2, label: "價跌＋OI 跌 → 推論：長倉平倉", detail: "長倉平倉屬中性偏弱 (-2)" };
+  if (dayUp && fut.oiChg > 0) return { confirmed: true, isRollover: false, scoreAdj: 8, label: "價升陽燭＋OI 升 → 推論：偏新長倉", detail: "日內陽燭確認，OI 增倉 (+8)" };
+  if (dayUp && fut.oiChg < 0) return { confirmed: true, isRollover: false, scoreAdj: 2, label: "價升＋OI 跌 → 推論：空倉回補", detail: "空倉回補屬中性偏穩 (+2)" };
+  if (dayDown && fut.oiChg > 0) return { confirmed: true, isRollover: false, scoreAdj: -8, label: "價跌陰燭＋OI 升 → 推論：偏新空倉", detail: "日內陰燭確認，OI 增倉 (-8)" };
+  return { confirmed: true, isRollover: false, scoreAdj: -2, label: "價跌＋OI 跌 → 推論：長倉平倉", detail: "長倉平倉屬中性偏弱 (-2)" };
 }
 
 function analyzeData(data, liveFut = null, forceMissingBasis = false) {
@@ -685,7 +705,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
 function buildMarkdownReport(data, res) {
   const s = data.spot || {}, f = data.futures || {}, b = data.breadth || {}, sb = res.sb, ev = res.eventInfo;
   const lines = [
-    `# 港股期貨審查員 V4.8 盤後審計報告（${data.tradeDate}）`,
+    `# 港股期貨審查員 V4.8.3 盤後審計報告（${data.tradeDate}）`,
     `- 採集時間：${data.collectedAt}｜誠實完整度：${res.effectiveVerified}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
     `- 事件日標註：${ev.isEventDay ? `⚠️ **${ev.eventLabel}**（僅作標註，資金分採用非ETF 100%＋ETF 20% 分解口徑，絕不疊加 ×0.5）` : "普通交易日"}`,
     ``,
@@ -710,7 +730,10 @@ function buildMarkdownReport(data, res) {
     ``,
     `## 3. 期貨影響`,
     `- 當月合約(${f.frontMonth || "現月"}) OI：${f.oi ?? "未能核實"}（單日增減 ${f.oiChg ?? "未能核實"}）→ ${res.oiEval.label}（${res.oiEval.detail}）`,
-    `- 成交量：${f.volume ?? "未能核實"}（20日均量 ${f.vol20Avg ?? "未能核實"}）${ev.isEventDay ? "［⚠️ 事件日成交量受換倉扭曲，僅作標註參考］" : ""}｜下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}`,
+    ...(f.combinedOi != null
+      ? [`- 兩月合計 OI（${f.frontMonth || "現月"}＋${f.nextMonth || "下月"}）：${f.combinedOi}（實際淨增減 ${f.combinedOiChg != null ? (f.combinedOiChg >= 0 ? "+" : "") + f.combinedOiChg : "未能核實"}｜下月 ${f.nextMonthOi ?? "未能核實"}，增減 ${f.nextMonthOiChg != null ? (f.nextMonthOiChg >= 0 ? "+" : "") + f.nextMonthOiChg : "未能核實"}）`]
+      : []),
+    `- 成交量：${f.volume ?? "未能核實"}（20日均量 ${f.vol20Avg ?? "未能核實"}）${ev.isEventDay ? "［⚠️ 事件日成交量受換倉扭曲］" : ""}${res.oiEval.isRollover ? "［⚠️ 轉倉高峰期成交受跨月對倒放大，勿作純主動放量解讀］" : ""}｜下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}${res.oiEval.isRollover ? "（⚠️ >30% 轉倉高峰）" : ""}`,
     ``,
     `## 4. 狀態同評分（公式鎖定透明，資金主分採分解口徑＋原始總額對照）`,
     `- 四態判定：**${res.state}** — ${res.stateReason}`,
@@ -723,10 +746,11 @@ function buildMarkdownReport(data, res) {
     ``,
     `## 5. 陷阱檢查結果`,
     `- 事件日標註與防重複打折：${ev.isEventDay ? `⚠️ 已標註 ${ev.eventLabel}（不疊加 ×0.5）` : "✅ 通過（普通交易日）"}`,
+    `- 轉倉高峰期監測（下月 OI 佔比 >30%）：${f.nextMonthOiRatio == null ? "⚠️ 待核（缺下月 OI 數據）" : (f.nextMonthOiRatio > 30 ? `⚠️ 轉倉高峰（下月佔比 ${f.nextMonthOiRatio}% >30%，現月 OI 與成交已降權${f.combinedOiChg != null ? `；兩月合計淨 OI ${f.combinedOiChg >= 0 ? "+" : ""}${f.combinedOiChg}` : ""}）` : `✅ 正常（下月佔比 ${f.nextMonthOiRatio}% ≤30%）`)}`,
     `- 南向資金分解口徑（非ETF 100%＋ETF 20%）與日期一致：${sb.valid && sb.etfBreakdownAvailable ? "✅ 通過" : "❌ 未完整（缺當日南向或 ETF 分解明細）"}`,
     `- 街貨單位一致性（對沖期指張數）：${res.isFuturesEqUnit ? "✅ 通過" : "❌ 未通過（現為萬股聚合）"}`,
     `- 啟發式機率封頂（≤90%）與細貨防誇大：✅ 通過`,
-    `- OI 四象限方向背離拒給分：✅ 通過（${res.oiEval.label}）`,
+    `- OI 四象限方向背離／轉倉拒給分：${res.oiEval.label === "未能核實" ? "⚠️ 待核（缺當日 OI 增減）" : `✅ 通過（${res.oiEval.label}）`}`,
     ``,
     `## 6. 未能核實清單`,
     ...(res.effectiveUnverified.length
@@ -919,17 +943,26 @@ function renderAll() {
     const volRatio = (f.volume && f.vol20Avg) ? (f.volume / f.vol20Avg).toFixed(2) + "x" : "未能核實";
     const nightGap = (f.nightClose != null && f.dayClose != null) ? +(f.nightClose - f.dayClose).toFixed(2) : null;
 
+    const isRolloverPeak = f.nextMonthOiRatio != null && f.nextMonthOiRatio > 30;
+    const combOiRow = `<tr>
+      <td>兩月合計 OI（${f.frontMonth || "現月"}＋${f.nextMonth || "下月"}）</td>
+      <td class="num">${f.combinedOi != null ? `${fmtInt(f.combinedOi)}（${f.combinedOiChg != null ? (f.combinedOiChg >= 0 ? "+" : "") + fmtInt(f.combinedOiChg) : "未能核實"}）` : fmt(null)}</td>
+      <td>${f.nextMonthOi != null ? `下月(${f.nextMonth || "下月"}) OI：${fmtInt(f.nextMonthOi)}（單日 ${f.nextMonthOiChg != null ? (f.nextMonthOiChg >= 0 ? "+" : "") + fmtInt(f.nextMonthOiChg) : "未能核實"}）｜下月佔比 ${f.nextMonthOiRatio ?? "—"}%` : "待 V4.8.3 採集 HKEX Final 日報後自動顯示兩月合計淨 OI"}</td>
+    </tr>`;
+
     document.getElementById("t3").innerHTML = `
       ${ev.isEventDay ? `<div class="notice">⚠️ <b>事件日量能標註（${ev.eventLabel}）</b>：當日期指與大市成交量易受尾市換倉扭曲，解讀成交倍數及 OI 變化時請配合換馬背景參考。</div>` : ""}
+      ${isRolloverPeak ? `<div class="notice">⚠️ <b>轉倉高峰期警示（下月 OI 佔比 ${f.nextMonthOiRatio}% &gt; 30%）</b>：現月 OI 驟減與成交放大主要反映跨月轉倉對倒，<b>請以「兩月合計 OI 淨增減」判斷真實倉位流向</b>，勿將轉倉成交直接當作純主動放量；OI 四象限方向分已鎖定為 0。</div>` : ""}
       <div class="card">
         <h2>期貨本身對期指走勢之影響（HKEX 官方日報＋etnet 實時）</h2>
         <div class="table-wrap"><table>
           <thead><tr><th>項目</th><th class="num">數值</th><th>審計解讀（推論不等於事實）</th></tr></thead>
           <tbody>
             <tr><td>日市基差（期指日市 − 現貨收市）</td><td class="num">${res.basis != null ? (res.basis >= 0 ? "+" : "") + fmt(res.basis) + " 點 (" + res.basisPct + "%)" : fmt(null)}</td><td>近 5 日均基差 ${fmt(f.avgBasis5d)}｜近 20 日均基差 ${fmt(f.avgBasis20d)}</td></tr>
-            <tr><td>官方結算價 (${f.frontMonth || "當月"})</td><td class="num">${fmt(f.settlement)}</td><td>HKEX 日報日期：${f.hkexReportDate || "未能核實"}</td></tr>
+            <tr><td>官方結算價 (${f.frontMonth || "當月"})</td><td class="num">${fmt(f.settlement)}</td><td>HKEX 日報日期：${f.hkexReportDate || "未能核實"}${f.hkexReportStatus ? `（${f.hkexReportStatus}）` : ""}</td></tr>
             <tr><td>當月期指 OI 及單日增減</td><td class="num">${fmtInt(f.oi)}（${f.oiChg != null ? (f.oiChg >= 0 ? "+" : "") + fmtInt(f.oiChg) : "未能核實"}）</td><td><b>${res.oiEval.label}</b><br><span class="subtitle">${res.oiEval.detail}${f.noi ? `｜未平倉淨數(NOI): ${fmtInt(f.noi)}` : ""}</span></td></tr>
-            <tr><td>成交量 vs 20 日均量</td><td class="num">${fmtInt(f.volume)} / ${fmtInt(f.vol20Avg)}（${volRatio}）</td><td>下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}（>30% 屬轉倉期）${ev.isEventDay ? "｜⚠️ 事件日標註" : ""}</td></tr>
+            ${combOiRow}
+            <tr><td>成交量 vs 20 日均量</td><td class="num">${fmtInt(f.volume)} / ${fmtInt(f.vol20Avg)}（${volRatio}）</td><td>下月 OI 佔比：${f.nextMonthOiRatio != null ? f.nextMonthOiRatio + "%" : "未能核實"}（>30% 屬轉倉期）${isRolloverPeak ? "｜⚠️ <b>轉倉期成交降權</b>" : ""}${ev.isEventDay ? "｜⚠️ 事件日標註" : ""}</td></tr>
             <tr><td>夜期收市 vs 日市收市</td><td class="num">${nightGap != null ? (nightGap >= 0 ? "+" : "") + fmt(nightGap) + " 點" : fmt(null)}</td><td>夜期獨立口徑（${fmt(f.nightClose)}），不改變日線狀態機判定</td></tr>
           </tbody>
         </table></div>
@@ -965,25 +998,34 @@ function renderAll() {
       </div>
     `;
 
+    const rollTrapState = f.nextMonthOiRatio == null ? "warn" : (f.nextMonthOiRatio > 30 ? "warn" : "ok");
+    const rollTrapLbl = f.nextMonthOiRatio == null ? "⚠️ 待核" : (f.nextMonthOiRatio > 30 ? "⚠️ 轉倉高峰" : "✅ 正常");
+    const rollTrapNote = f.nextMonthOiRatio == null
+      ? "待核（缺當日下月 OI 數據）"
+      : (f.nextMonthOiRatio > 30
+          ? `下月佔比 ${f.nextMonthOiRatio}% (>30%)，現月 OI 與成交已降權${f.combinedOiChg != null ? `；兩月合計淨 OI ${f.combinedOiChg >= 0 ? "+" : ""}${Math.round(f.combinedOiChg).toLocaleString("en-US")}` : ""}`
+          : `下月佔比 ${f.nextMonthOiRatio}% (≤30%)`);
+
     const traps = [
-      ["事件日標註與防重複打折", !ev.isEventDay ? "ok" : "warn", ev.isEventDay ? `⚠️ 已標註 ${ev.eventLabel}（僅標註，不與分解口徑疊加×0.5）` : "普通交易日"],
-      ["南向資金分解口徑（非ETF 100%＋ETF 20%）", (sb.valid && sb.etfBreakdownAvailable) ? "ok" : "fail", (sb.valid && sb.etfBreakdownAvailable) ? `有效淨流 ${sb.effectiveNetBil >= 0 ? "+" : ""}${sb.effectiveNetBil}${sb.currency}（對照原始總額 ${res.flowRawTotalScore} 分）` : "❌ 缺當日南向或 ETF 分解明細"],
-      ["五口徑嚴格隔離（現貨/日市/結算/夜期/CFD）", "ok", "已分開標示"],
-      ["無舊數據扮新（南向日期 == 交易日）", sb.valid ? "ok" : "fail", sb.valid ? `南向日期 ${sb.date} 與交易日一致` : `❌ ${sb.staleReason || "缺當日南向數據"}`],
-      ["街貨日期標註，無舊數據扮新", currentData.cbbcDataDate ? "ok" : "fail", currentData.cbbcUpdatedAt || currentData.cbbcDataDate || "缺日期"],
-      ["街貨單位一致性（對沖期指張數）", res.isFuturesEqUnit ? "ok" : "fail", res.isFuturesEqUnit ? "對沖期指張數口徑" : "❌ 非期指張數（現為萬股聚合）"],
-      ["啟發式到達率封頂（≤90%）與細貨防誇大", "ok", "基準≤85%，磁吸≤90%，細貨區不加成"],
-      ["OI 四象限方向背離拒給分", res.oiEval.label === "未能核實" ? "warn" : "ok", res.oiEval.label === "未能核實" ? "待核（缺當日 OI 增減）" : res.oiEval.label]
+      ["事件日標註與防重複打折", !ev.isEventDay ? "ok" : "warn", ev.isEventDay ? `⚠️ 已標註 ${ev.eventLabel}（僅標註，不與分解口徑疊加×0.5）` : "普通交易日", ev.isEventDay ? "⚠️ 已標註" : "✅ 通過"],
+      ["轉倉高峰期監測（下月 OI 佔比 >30%）", rollTrapState, rollTrapNote, rollTrapLbl],
+      ["南向資金分解口徑（非ETF 100%＋ETF 20%）", (sb.valid && sb.etfBreakdownAvailable) ? "ok" : "fail", (sb.valid && sb.etfBreakdownAvailable) ? `有效淨流 ${sb.effectiveNetBil >= 0 ? "+" : ""}${sb.effectiveNetBil}${sb.currency}（對照原始總額 ${res.flowRawTotalScore} 分）` : "❌ 缺當日南向或 ETF 分解明細", null],
+      ["五口徑嚴格隔離（現貨/日市/結算/夜期/CFD）", "ok", "已分開標示", null],
+      ["無舊數據扮新（南向日期 == 交易日）", sb.valid ? "ok" : "fail", sb.valid ? `南向日期 ${sb.date} 與交易日一致` : `❌ ${sb.staleReason || "缺當日南向數據"}`, null],
+      ["街貨日期標註，無舊數據扮新", currentData.cbbcDataDate ? "ok" : "fail", currentData.cbbcUpdatedAt || currentData.cbbcDataDate || "缺日期", null],
+      ["街貨單位一致性（對沖期指張數）", res.isFuturesEqUnit ? "ok" : "fail", res.isFuturesEqUnit ? "對沖期指張數口徑" : "❌ 非期指張數（現為萬股聚合）", null],
+      ["啟發式到達率封頂（≤90%）與細貨防誇大", "ok", "基準≤85%，磁吸≤90%，細貨區不加成", null],
+      ["OI 四象限方向背離／轉倉拒給分", res.oiEval.label === "未能核實" ? "warn" : "ok", res.oiEval.label === "未能核實" ? "待核（缺當日 OI 增減）" : res.oiEval.label, res.oiEval.label === "未能核實" ? "⚠️ 待核" : "✅ 通過"]
     ];
     document.getElementById("t5").innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <h2>V4.8 陷阱檢查清單</h2>
+          <h2>V4.8.3 陷阱檢查清單</h2>
           <div class="table-wrap"><table>
             <thead><tr><th>檢查項目</th><th class="num">結果</th><th>說明</th></tr></thead>
-            <tbody>${traps.map(([t, st, note]) => {
+            <tbody>${traps.map(([t, st, note, customLbl]) => {
               const cls = st === "ok" ? "b-bull" : (st === "warn" ? "b-warn" : "b-bear");
-              const lbl = st === "ok" ? "✅ 通過" : (st === "warn" ? "⚠️ 已標註" : "❌ 未通過/待核");
+              const lbl = customLbl || (st === "ok" ? "✅ 通過" : (st === "warn" ? "⚠️ 已標註" : "❌ 未通過/待核"));
               return `<tr><td>${t}</td><td class="num"><span class="badge ${cls}">${lbl}</span></td><td style="color:var(--muted)">${note}</td></tr>`;
             }).join("")}</tbody>
           </table></div>
@@ -1216,7 +1258,7 @@ function downloadMarkdownReport() {
   const md = buildMarkdownReport(currentData, analyzeData(currentData, liveFuturesInput, simulateMissingBasis));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
-  a.download = `V48_Audit_Report_${currentData.tradeDate}.md`;
+  a.download = `V483_Audit_Report_${currentData.tradeDate}.md`;
   a.click();
 }
 
@@ -1225,7 +1267,7 @@ function downloadCompactJson() {
   const info = buildCompactAiJson(currentData, res);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([info.text], { type: "application/json;charset=utf-8" }));
-  a.download = `V48_Compact_${currentData.tradeDate}.json`;
+  a.download = `V483_Compact_${currentData.tradeDate}.json`;
   a.click();
 }
 function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; manualEventOverride = "auto"; manualEtfNetOverride = null; renderAll(); }

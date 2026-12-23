@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 # -*- coding: utf-8 -*-
 """
-港股期貨審查員 V4.8.2 — HKEX 臨時版重複 OI 攔截 ＋ 嚴禁 T+1 冒充夜期 ＋ 多源防倒退與自動回測腳本
+港股期貨審查員 V4.8.3 — 兩月合計淨 OI ＋ 轉倉高峰識別 ＋ HKEX 臨時版攔截 ＋ 自動回測腳本
 V4.7 定版核心修正（針對獨立審查挑錯）：
 1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
    直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
@@ -307,6 +307,9 @@ def parse_hkex_hsif_report(text: str) -> Optional[Dict[str, Any]]:
     if nxt and (front["oi"] + nxt["oi"]) > 0:
         next_ratio = round(nxt["oi"] / (front["oi"] + nxt["oi"]) * 100.0, 1)
 
+    combined_oi = (front["oi"] + nxt["oi"]) if nxt else front["oi"]
+    combined_oi_chg = (front["oiChg"] + nxt["oiChg"]) if nxt else front["oiChg"]
+
     return {
         "reportStatus": report_status,
         "isFinal": is_final,
@@ -321,7 +324,10 @@ def parse_hkex_hsif_report(text: str) -> Optional[Dict[str, Any]]:
         "totalOi": total_oi,
         "nextMonth": nxt["month"] if nxt else None,
         "nextMonthOi": nxt["oi"] if nxt else None,
+        "nextMonthOiChg": nxt["oiChg"] if nxt else None,
         "nextMonthOiRatio": next_ratio,
+        "combinedOi": combined_oi,
+        "combinedOiChg": combined_oi_chg,
     }
 
 
@@ -359,8 +365,8 @@ def backfill_hkex_history(trade_date: str, spot_by_date: Dict[str, float]) -> Tu
             break
 
         if d_str in records:
-            # 近 2 個交易日若緩存屬 Provisional 臨時版或舊版未標示 isFinal，必須重新抓取以升級為 Final 終版
-            if delta > 2 or records[d_str].get("isFinal") is True:
+            # 近 2 個交易日若緩存非 Final 終版，或缺少 V4.8.3 兩月合計淨 OI 欄位，自動重抓升級
+            if delta > 2 or (records[d_str].get("isFinal") is True and "combinedOiChg" in records[d_str]):
                 continue
         if d_str in missing and delta >= 2:
             continue
@@ -463,7 +469,12 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
         "volSampleDays": 0,
         "avgBasis5d": None,
         "avgBasis20d": None,
+        "nextMonth": None,
+        "nextMonthOi": None,
+        "nextMonthOiChg": None,
         "nextMonthOiRatio": None,
+        "combinedOi": None,
+        "combinedOiChg": None,
         "frontMonth": None,
         "hkexReportDate": None,
         "hkexReportStatus": None,
@@ -531,7 +542,12 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
                 out["hkexOiProvisionalReason"] = hk_stats.get("oiUnverifiedReason")
                 out["oi"] = None
                 out["oiChg"] = None
+                out["nextMonth"] = None
+                out["nextMonthOi"] = None
+                out["nextMonthOiChg"] = None
                 out["nextMonthOiRatio"] = None
+                out["combinedOi"] = None
+                out["combinedOiChg"] = None
                 sources_used.append(
                     f"HKEX官方日報({hk_stats['latestDate']}·臨時版僅採結算與成交，回補{hk_stats['volSampleDays']}日)"
                 )
@@ -540,7 +556,12 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
                 out["hkexOiProvisionalReason"] = None
                 out["oi"] = latest_rec["oi"]
                 out["oiChg"] = latest_rec["oiChg"]
-                out["nextMonthOiRatio"] = latest_rec["nextMonthOiRatio"]
+                out["nextMonth"] = latest_rec.get("nextMonth")
+                out["nextMonthOi"] = latest_rec.get("nextMonthOi")
+                out["nextMonthOiChg"] = latest_rec.get("nextMonthOiChg")
+                out["nextMonthOiRatio"] = latest_rec.get("nextMonthOiRatio")
+                out["combinedOi"] = latest_rec.get("combinedOi")
+                out["combinedOiChg"] = latest_rec.get("combinedOiChg")
                 st_lbl = f"·{hk_stats['reportStatus']}" if hk_stats.get("reportStatus") else ""
                 sources_used.append(
                     f"HKEX官方日報({hk_stats['latestDate']}{st_lbl}，回補{hk_stats['volSampleDays']}日)"
@@ -550,7 +571,12 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
             out["settlement"] = None
             out["oi"] = None
             out["oiChg"] = None
+            out["nextMonth"] = None
+            out["nextMonthOi"] = None
+            out["nextMonthOiChg"] = None
             out["nextMonthOiRatio"] = None
+            out["combinedOi"] = None
+            out["combinedOiChg"] = None
             sources_used.append(f"HKEX歷史基線({hk_stats['latestDate']}，當日未更新)")
 
     out["source"] = " + ".join(dict.fromkeys(sources_used)) if sources_used else "未能核實"
@@ -1949,7 +1975,7 @@ def merge_same_day_fields(
     if futures.get("hkexIsStale") and (not old_fut.get("hkexIsStale")) and old_fut.get("hkexReportDate") == trade_date:
         safe_keys = ["settlement", "frontMonth", "volume", "hkexReportDate", "hkexReportStatus"]
         if (not old_fut.get("hkexOiProvisional")) and old_fut.get("hkexReportStatus") == "Final":
-            safe_keys.extend(["oi", "oiChg", "nextMonthOiRatio"])
+            safe_keys.extend(["oi", "oiChg", "nextMonth", "nextMonthOi", "nextMonthOiChg", "nextMonthOiRatio", "combinedOi", "combinedOiChg"])
         for k in safe_keys:
             if futures.get(k) is None and old_fut.get(k) is not None:
                 futures[k] = old_fut[k]
@@ -2081,7 +2107,7 @@ def main() -> None:
     completeness = calc_honest_completeness(trade_date, spot, indicators, futures, cbbc_zones, cbbc_meta, breadth, southbound)
 
     snapshot = {
-        "schemaVersion": "V4.8.2",
+        "schemaVersion": "V4.8.3",
         "eventDay": event_day,
         "mode": "github_auto",
         "tradeDate": trade_date,
@@ -2116,7 +2142,7 @@ def main() -> None:
         with open("data/latest.json", "w", encoding="utf-8") as f:
             json.dump(snapshot, f, ensure_ascii=False, indent=2)
     else:
-        print(f"[V4.8.2 防倒退警告] 本次抓到 {trade_date} < 已保存最新交易日 {max_saved_date}，拒絕覆蓋 data/latest.json！")
+        print(f"[V4.8.3 防倒退警告] 本次抓到 {trade_date} < 已保存最新交易日 {max_saved_date}，拒絕覆蓋 data/latest.json！")
 
     dates = sorted(
         [fn[:-5] for fn in os.listdir("data") if re.match(r"^\d{4}-\d{2}-\d{2}\.json$", fn)],
@@ -2128,8 +2154,9 @@ def main() -> None:
     ledger = build_backtest_ledger("data", collected_at)
 
     print(
-        f"[V4.8.2 Collector] 完成：{trade_date} | 現貨={spot['close']} ({hsi_source}) "
+        f"[V4.8.3 Collector] 完成：{trade_date} | 現貨={spot['close']} ({hsi_source}) "
         f"| 期指日市={futures['dayClose']} | 結算={futures['settlement']} | OI={futures['oi']}({futures['oiChg']}) "
+        f"| 兩月合計OI={futures['combinedOi']}({futures['combinedOiChg']}) | 下月比={futures['nextMonthOiRatio']}% "
         f"| 市寬={breadth['up']}/{breadth['down']} | 同日合併={merged_notes} "
         f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項 "
         f"| 回測帳本 T+5 已結算 {ledger['validSettledDays']['t5']}/20 日"
