@@ -1,6 +1,6 @@
 {
   "schemaVersion": "V4.8-Backtest",
-  "updatedAt": "2026-12-23 21:09 HKT",
+  "updatedAt": "2026-12-23 23:15 HKT",
   "minDaysRequired": 20,
   "totalSnapshotsScanned": 4,
   "validSnapshotsCount": 4,
@@ -376,7 +376,7 @@
     {
       "date": "2026-12-23",
       "isEventDay": false,
-      "cbbcUpdatedAt": "2026-12-23 20:28 HKT",
+      "cbbcUpdatedAt": "2026-12-23 23:04 HKT",
       "spotClose": 22593.49,
       "ema20": 22439.11,
       "aboveEma20": true,
