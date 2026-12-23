@@ -6,8 +6,10 @@ V4.7 定版核心修正（針對獨立審查挑錯）：
 1. 南向資金改以 HKEX 官方當日 Stock Connect 統計 (data_tab_daily_YYYYMMDDe.js，港元口徑) 為首選，
    直接以「買入成交額 − 賣出成交額」計算當日滬＋深港股通淨流入（億港元）。
 2. 強制「防舊扮新」日期核對閘門：
-   若南向數據日期 != 交易日 (tradeDate)，嚴格禁止代入資金評分，totalNetBil 強制設為 None，
-   誠實完整度扣除南向 6 分（絕不虛報 88/88），並強制寫入「未能核實清單」。
+   - 南向資金日期 != 交易日 (tradeDate)：嚴格禁止代入資金評分，totalNetBil 強制設為 None，扣 6 分。
+   - HKEX 期指日報日期 != 交易日 (tradeDate)：保留歷史均量／基差基線，當日結算/OI/增減/成交/下月佔比設為 None，扣分並留痕。
+   - BOCI/UBS 牛熊街貨日期 != 交易日 (tradeDate)：標記 isStale=True 並寫入「未能核實清單」，不給滿分。
+   - yfinance prevClose 與本地存檔前一日 close 偏差 > 5 點：寫入 prevCloseRef/prevCloseDiff 並留痕警示。
 3. 保留 V4.5 已驗證成功嘅 BOCI/UBS 對沖期指張數（Playwright）及 HKEX 20 日均量回補。
 """
 
@@ -367,6 +369,7 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
         "nextMonthOiRatio": None,
         "frontMonth": None,
         "hkexReportDate": None,
+        "hkexIsStale": False,
         "source": None,
     }
     sources_used = []
@@ -409,21 +412,32 @@ def fetch_futures_combined(trade_date: str, spot_by_date: Dict[str, float]) -> T
     hk_stats, latest_rec, hk_tried = backfill_hkex_history(trade_date, spot_by_date)
     tried.extend(hk_tried)
     if latest_rec:
+        is_hkex_fresh = (hk_stats["latestDate"] == trade_date)
         out["hkexReportDate"] = hk_stats["latestDate"]
-        out["frontMonth"] = latest_rec["frontMonth"]
-        out["settlement"] = latest_rec["settlement"]
-        out["oi"] = latest_rec["oi"]
-        out["oiChg"] = latest_rec["oiChg"]
-        out["nextMonthOiRatio"] = latest_rec["nextMonthOiRatio"]
-        if latest_rec["combinedVolume"]:
-            out["volume"] = latest_rec["combinedVolume"]
-        if out["nightClose"] is None and latest_rec["t1Close"]:
-            out["nightClose"] = latest_rec["t1Close"]
+        out["hkexIsStale"] = not is_hkex_fresh
         out["vol20Avg"] = hk_stats["vol20Avg"]
         out["volSampleDays"] = hk_stats["volSampleDays"]
         out["avgBasis5d"] = hk_stats["avgBasis5d"]
         out["avgBasis20d"] = hk_stats["avgBasis20d"]
-        sources_used.append(f"HKEX官方日報({hk_stats['latestDate']}，回補{hk_stats['volSampleDays']}日)")
+        if is_hkex_fresh:
+            out["frontMonth"] = latest_rec["frontMonth"]
+            out["settlement"] = latest_rec["settlement"]
+            out["oi"] = latest_rec["oi"]
+            out["oiChg"] = latest_rec["oiChg"]
+            out["nextMonthOiRatio"] = latest_rec["nextMonthOiRatio"]
+            if latest_rec["combinedVolume"]:
+                out["volume"] = latest_rec["combinedVolume"]
+            if out["nightClose"] is None and latest_rec["t1Close"]:
+                out["nightClose"] = latest_rec["t1Close"]
+            sources_used.append(f"HKEX官方日報({hk_stats['latestDate']}，回補{hk_stats['volSampleDays']}日)")
+        else:
+            # 防舊扮新：HKEX 日報尚未更新至 trade_date，當日結算/OI/增減/成交不套用舊值
+            out["oi"] = None
+            out["oiChg"] = None
+            out["settlement"] = None
+            out["nextMonthOiRatio"] = None
+            out["volume"] = None
+            sources_used.append(f"HKEX歷史基線(最新僅至{hk_stats['latestDate']}，未出{trade_date}日報)")
 
     out["source"] = " + ".join(dict.fromkeys(sources_used)) if sources_used else "未能核實"
     return out, tried
@@ -726,7 +740,6 @@ def fetch_breadth_etnet() -> Tuple[Dict[str, Any], List[str]]:
 # ==========================================
 # 五、南向資金（首選 HKEX 官方當日數據 data_tab_daily_YYYYMMDDe.js 港元口徑 ＋ 嚴格日期一致防呆）
 # ==========================================
-# 港交所主流 ETF 代號區間及關鍵詞（用於 HKEX 十大活躍港股通精確識別 ETF，避免誤傷普通正股）
 ETF_NAME_KEYWORDS = (
     "ETF", "TRACKER", "CSOP", "ISHARES", "CHINAAMC", "PREMIA", "GLOBAL X",
     "BOSERA", "E FUND", "SAMSUNG", "VALUE PARTNERS", "HANG SENG H", "HSCEI",
@@ -738,7 +751,6 @@ def is_hk_etf(code_str: str, name_str: str) -> bool:
     digits = re.sub(r"\D", "", str(code_str or ""))
     if digits:
         code = int(digits)
-        # HKEX ETF 專屬號碼段：2800-2849, 3000-3199, 3400-3499, 9000-9199, 9800-9849, 82800-83199
         if (
             (2800 <= code <= 2849)
             or (3000 <= code <= 3199)
@@ -753,14 +765,6 @@ def is_hk_etf(code_str: str, name_str: str) -> bool:
 
 
 def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
-    """
-    解析 HKEX 官方每日 Stock Connect JS 數據檔 (data_tab_daily_YYYYMMDDe.js)。
-    1. style==1：抽出 SSE Southbound 與 SZSE Southbound 總買入／總賣出（百萬港元）-> totalNetBil（億港元）
-    2. style==2：抽出十大活躍港股通（滬／深分開統計、互不重疊），識別 ETF 並計算：
-       - etfNetBil（十大活躍 ETF 合計淨買賣，億港元）
-       - nonEtfNetBil = totalNetBil - etfNetBil（非 ETF 淨買賣，億港元）
-       - effectiveNetBil = nonEtfNetBil * 1.0 + etfNetBil * 0.20（分解口徑有效淨流入，億港元）
-    """
     m = re.search(r"tabData\s*=\s*(\[.*\])", js_text, re.S)
     if not m:
         return None
@@ -818,7 +822,6 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
                         buy_mil, sell_mil = v1, v2
 
             elif style == 2:
-                # 十大活躍港股通：欄位順序通常為 [Rank, Stock Code, Stock Name, Buy Turnover(HKD), Sell Turnover(HKD), Total Turnover(HKD)]
                 parsed_rows_this_channel = 0
                 for r in tr_list:
                     tds = r.get("td", [])
@@ -848,7 +851,7 @@ def parse_hkex_stock_connect_js(js_text: str) -> Optional[Dict[str, Any]]:
                     top10_channels_parsed += 1
 
         if buy_mil is not None and sell_mil is not None:
-            net_bil = round((buy_mil - sell_mil) / 100.0, 2)  # 百萬港元 / 100 = 億港元
+            net_bil = round((buy_mil - sell_mil) / 100.0, 2)
             if channel == "SSE":
                 sh_net_hkd_b = net_bil
             elif channel == "SZSE":
@@ -893,12 +896,6 @@ def parse_etnet_quota_latest(text: str) -> Optional[Dict[str, Any]]:
 
 
 def fetch_southbound_strict(trade_date: str) -> Tuple[Dict[str, Any], List[str]]:
-    """
-    嚴格當日南向資金採集（V4.7 定版：支援非 ETF 100% + ETF 20% 分解口徑）：
-    1. 首選 HKEX 官方當日 Stock Connect JS 檔 (港元口徑 + 十大活躍 ETF 分解)
-    2. 次選 etnet 港股通額度 (人民幣口徑，嚴格要求日期 == trade_date，無 ETF 明細則標 etfBreakdownAvailable=False)
-    3. 若只有舊日數據（date != trade_date），嚴禁寫入 totalNetBil，必須標為 stale 並記入未能核實。
-    """
     tried: List[str] = []
     out: Dict[str, Any] = {
         "date": None,
@@ -1069,17 +1066,20 @@ def calc_honest_completeness(trade_date: str, spot: Dict, ind: Dict, fut: Dict, 
         if ind.get(k) is not None:
             breakdown["indicators"] += 3
 
+    hkex_fresh = (fut.get("hkexReportDate") == trade_date)
     if fut.get("dayClose") is not None: breakdown["futures_oi"] += 4
-    if fut.get("settlement") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("settlement") is not None: breakdown["futures_oi"] += 4
     if fut.get("nightClose") is not None: breakdown["futures_oi"] += 4
     if fut.get("dayClose") is not None and spot.get("close") is not None: breakdown["futures_oi"] += 4
-    if fut.get("oi") is not None: breakdown["futures_oi"] += 4
-    if fut.get("oiChg") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("oi") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("oiChg") is not None: breakdown["futures_oi"] += 4
     if fut.get("volume") is not None: breakdown["futures_oi"] += 3
     if fut.get("vol20Avg") is not None: breakdown["futures_oi"] += 3
-    if fut.get("nextMonthOiRatio") is not None: breakdown["futures_oi"] += 4
+    if hkex_fresh and fut.get("nextMonthOiRatio") is not None: breakdown["futures_oi"] += 4
 
-    if cbbc_zones:
+    # 牛熊街貨必須日期等於 trade_date 先俾 14 分滿分
+    cbbc_fresh = bool(cbbc_zones) and (cbbc_meta.get("dataDate") == trade_date)
+    if cbbc_fresh:
         breakdown["cbbc"] += 6
         if cbbc_meta.get("unitType") == "futures_equivalent":
             breakdown["cbbc"] += 4
@@ -1096,17 +1096,10 @@ def calc_honest_completeness(trade_date: str, spot: Dict, ind: Dict, fut: Dict, 
     return {"verified": sum(breakdown.values()), "total": 88, "breakdown": breakdown}
 
 
-
 # ==========================================
 # 七、事件日自動偵測（指數換馬日／四巫日／MSCI／期指結算警示）
 # ==========================================
 def detect_event_day(trade_date: str) -> Dict[str, Any]:
-    """
-    依確定性日曆規則偵測指數換馬日（絕不猜測新聞，僅標註明確制度性換馬日）：
-    - 3/6/9/12 月第三個星期五：富時羅素 (FTSE) / 標普季度換馬日 ＋ 美股四巫日
-    - 3/6/9/12 月第一個星期五：恒指公司 (HSI) 季度檢討換馬參考日
-    - 2/5/8/11 月最後一個工作日：MSCI 季度／半年度指數換馬日
-    """
     out = {
         "isEventDay": False,
         "eventType": "normal",
@@ -1118,9 +1111,8 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
     except Exception:
         return out
 
-    m, d, wd = dt.month, dt.day, dt.weekday()  # wd: 0=Mon ... 4=Fri
+    m, d, wd = dt.month, dt.day, dt.weekday()
 
-    # 1. 3/6/9/12 月第三個星期五（15~21 號之間嘅星期五）：FTSE / S&P 季度換馬 + 四巫日
     if m in (3, 6, 9, 12) and wd == 4 and 15 <= d <= 21:
         return {
             "isEventDay": True,
@@ -1129,7 +1121,6 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
             "note": "尾市競價成交與南向資金流受被動指數換倉顯著扭曲，不完全代表主動睇好／睇淡，僅作事件日扭曲標註（資金分改採非ETF 100%＋ETF 20% 分解口徑，絕不疊加乘 0.5 重複打折）。",
         }
 
-    # 2. 3/6/9/12 月第一個星期五（1~7 號之間嘅星期五）：恒指季度檢討換馬
     if m in (3, 6, 9, 12) and wd == 4 and 1 <= d <= 7:
         return {
             "isEventDay": True,
@@ -1138,7 +1129,6 @@ def detect_event_day(trade_date: str) -> Dict[str, Any]:
             "note": "恒指／國指／科指季度成分股及權重調整生效前收市競價，成交與南向流易受換倉扭曲，僅作事件日扭曲標註（資金分採非ETF 100%＋ETF 20% 分解口徑，不疊加乘 0.5）。",
         }
 
-    # 3. 2/5/8/11 月最後一個工作日：MSCI 換馬日
     if m in (2, 5, 8, 11) and wd < 5:
         nxt = dt + timedelta(days=1)
         while nxt.weekday() >= 5:
@@ -1172,13 +1162,43 @@ def main() -> None:
         latest = ohlcv[-1]
         prev = ohlcv[-2] if len(ohlcv) >= 2 else latest
         trade_date = latest["date"]
+
+        # yfinance prevClose 與本地存檔前一日 close 交叉對照
+        prev_close_val = prev["close"]
+        prev_file = f"data/{prev['date']}.json"
+        prev_ref_close = None
+        if os.path.exists(prev_file):
+            try:
+                with open(prev_file, "r", encoding="utf-8") as f:
+                    prev_ref_close = json.load(f).get("spot", {}).get("close")
+            except Exception:
+                prev_ref_close = None
+        prev_close_diff = (
+            round(prev_close_val - prev_ref_close, 2)
+            if isinstance(prev_ref_close, (int, float)) else None
+        )
+        if prev_close_diff is not None and abs(prev_close_diff) > 5.0:
+            unverified.append({
+                "item": f"前日收市價對照（{prev['date']}）",
+                "tried": ["yfinance ^HSI", prev_file],
+                "reason": f"yfinance prevClose={prev_close_val} 與本地存檔 {prev_ref_close} 相差 {prev_close_diff:+.2f} 點",
+            })
+
         spot = {
             "open": latest["open"], "high": latest["high"], "low": latest["low"],
-            "close": latest["close"], "prevClose": prev["close"], "source": hsi_source,
+            "close": latest["close"], "prevClose": prev_close_val,
+            "prevCloseRef": prev_ref_close, "prevCloseDiff": prev_close_diff,
+            "source": hsi_source,
         }
         indicators = calc_indicators(ohlcv)
 
     futures, fut_tried = fetch_futures_combined(trade_date, spot_by_date)
+    if futures.get("hkexIsStale"):
+        unverified.append({
+            "item": f"當日 HKEX 期指日報（{trade_date}）",
+            "tried": fut_tried,
+            "reason": f"HKEX 日報尚未更新至 {trade_date}（最新僅有 {futures.get('hkexReportDate')}），已保留歷史均量／基差基線並清空當日結算/OI/增減",
+        })
     if futures["dayClose"] is None:
         unverified.append({"item": "當月恒指期貨日市收市價", "tried": fut_tried[:2], "reason": "未能核實"})
     if futures["settlement"] is None:
@@ -1191,8 +1211,18 @@ def main() -> None:
         unverified.append({"item": "期指 20 日均量", "tried": ["HKEX 官方日報回補"], "reason": "歷史樣本不足 5 日，未能核實"})
 
     cbbc_zones, cbbc_meta, cbbc_tried = fetch_cbbc_zones(spot.get("close"))
+    cbbc_date = cbbc_meta.get("dataDate")
+    cbbc_is_fresh = bool(cbbc_zones) and (cbbc_date == trade_date)
+    cbbc_stale_note = None
     if not cbbc_zones:
         unverified.append({"item": "牛熊證 100 點區間街貨分佈", "tried": cbbc_tried, "reason": "未能核實（可於分頁⑦貼上）"})
+    elif not cbbc_is_fresh:
+        cbbc_stale_note = f"僅取得 {cbbc_date or '未知日期'} 街貨（更新 {cbbc_meta.get('updatedAt')}），非 {trade_date} 最終收市口徑"
+        unverified.append({
+            "item": f"牛熊證街貨分佈（{trade_date} 當日口徑）",
+            "tried": cbbc_tried,
+            "reason": cbbc_stale_note,
+        })
     elif cbbc_meta.get("unitType") != "futures_equivalent":
         unverified.append({"item": "牛熊證對沖期指張數口徑及當日增減", "tried": cbbc_tried, "reason": "BOCI 與 UBS 均受限，已降級為 etnet 萬股聚合"})
 
@@ -1220,7 +1250,7 @@ def main() -> None:
         "mode": "github_auto",
         "tradeDate": trade_date,
         "collectedAt": collected_at,
-        "cbbcDataDate": cbbc_meta.get("dataDate") or (trade_date if cbbc_zones else None),
+        "cbbcDataDate": cbbc_date or (trade_date if cbbc_zones else None),
         "cbbcUpdatedAt": cbbc_meta.get("updatedAt") or (collected_at if cbbc_zones else None),
         "completeness": completeness,
         "spot": spot,
@@ -1234,6 +1264,8 @@ def main() -> None:
             "unitType": cbbc_meta["unitType"],
             "unitLabel": cbbc_meta["unitLabel"],
             "hasDailyChg": cbbc_meta["hasDailyChg"],
+            "isStale": bool(cbbc_zones) and (not cbbc_is_fresh),
+            "staleNote": cbbc_stale_note,
             "zones": cbbc_zones or [],
         },
         "unverified": unverified,
@@ -1254,7 +1286,8 @@ def main() -> None:
 
     print(
         f"[V4.7-Final Collector] 完成：{trade_date} | 現貨={spot['close']} | 期指={futures['dayClose']} "
-        f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區) "
+        f"| HKEX日期={futures['hkexReportDate']}(stale={futures['hkexIsStale']}) "
+        f"| 街貨={cbbc_meta['unitLabel']}({len(cbbc_zones or [])}區, date={cbbc_date}, stale={not cbbc_is_fresh}) "
         f"| 南向={southbound['totalNetBil']} {southbound['currency']} (date={southbound['date']}, stale={southbound['isStale']}) "
         f"| 誠實完整度 {completeness['verified']}/88 | 未能核實={len(unverified)}項"
     )
