@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>港股期貨審查員 V4.7 定版 — 嚴格口徑審計終端</title>
+<title>港股期貨審查員 V4.8 — 嚴格口徑與自動回測審計終端</title>
 <style>
   :root {
     --bg: #080d1a;
@@ -145,6 +145,21 @@
     padding: 2px 8px; border-radius: 6px; background: var(--panel2);
     border: 1px solid var(--border); color: var(--muted);
   }
+
+  .prog-track {
+    width: 100%; height: 12px; background: var(--bg); border: 1px solid var(--border);
+    border-radius: 999px; overflow: hidden; margin: 8px 0;
+  }
+  .prog-fill {
+    height: 100%; background: linear-gradient(90deg, #f59e0b, #10b981);
+    transition: width 0.3s ease;
+  }
+  .seg-group { display: inline-flex; border: 1px solid var(--border); border-radius: 8px; overflow: hidden; }
+  .seg-btn {
+    background: var(--bg); color: var(--muted); border: 0; padding: 6px 12px;
+    cursor: pointer; font-size: 0.82rem; font-weight: 600;
+  }
+  .seg-btn.active { background: var(--accent); color: #04111f; }
 </style>
 </head>
 <body>
@@ -154,8 +169,8 @@
   <header>
     <div class="top-row">
       <div>
-        <h1>港股期貨審查員 V4.7 定版 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
-        <div class="subtitle">資金分鎖定「分解口徑（非ETF 100%＋ETF 20%）×0.35」為主分、原始總額分並列對照；事件日僅作標註不疊加 ×0.5。</div>
+        <h1>港股期貨審查員 V4.8 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
+        <div class="subtitle">資金分解口徑為主分（不疊加 ×0.5）＋ 自動回測記分帳本（滿 20 個有效交易日解鎖三維模型裁決）。</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
         <button class="btn btn-ai" onclick="copyAiBundle()">🤖 一鍵複製：精簡 JSON＋報告</button>
@@ -177,6 +192,7 @@
     <button class="tab-btn" data-tab="t5">⑤ 陷阱檢查＋缺口</button>
     <button class="tab-btn" data-tab="t6">⑥ 自動報告</button>
     <button class="tab-btn" data-tab="t7">⑦ 歷史回放／貼上數據</button>
+    <button class="tab-btn" data-tab="t8">⑧ 回測記分＋自動對數</button>
   </nav>
 
   <section id="t1" class="tab-panel active"></section>
@@ -186,6 +202,7 @@
   <section id="t5" class="tab-panel"></section>
   <section id="t6" class="tab-panel"></section>
   <section id="t7" class="tab-panel"></section>
+  <section id="t8" class="tab-panel"></section>
 </div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 
@@ -248,6 +265,8 @@ let simulateMissingBasis = false;
 let manualEventOverride = "auto"; // "auto" | "normal" | "index_rebalance" | "macro_event" | "expiry"
 let manualEtfNetOverride = null;  // 用戶可於欠缺 Top 10 ETF 數據時手動補充 ETF 淨流（億）
 let historyDates = [];
+let backtestLedger = null;
+let backtestScope = "allDays";
 
 function erf(x) {
   const sign = x >= 0 ? 1 : -1;
@@ -366,17 +385,25 @@ function evaluateOiDirection(spot, fut) {
   const lowerReboundRatio = hasOhlc ? (spot.close - spot.low) / (spot.high - spot.low) : 0;
 
   if (dayUp && (isBearishCandle || upperPullbackRatio >= 0.55)) {
+    const candleDesc = isBearishCandle ? "高開陰燭" : `陽燭長上影回落 ${(upperPullbackRatio * 100).toFixed(0)}%`;
+    const oiDesc = fut.oiChg > 0
+      ? `OI +${fut.oiChg} 可能屬淡倉加注或對沖`
+      : `OI ${fut.oiChg} 屬減倉／平倉減槓桿`;
     return {
       confirmed: false, scoreAdj: 0,
-      label: "方向未明（高開陰燭／高位回落，不計分）",
-      detail: `收市高於上日但日內陰燭／高位回落 ${(upperPullbackRatio * 100).toFixed(0)}%，OI ${fut.oiChg >= 0 ? "+" : ""}${fut.oiChg} 可能屬淡倉加注或對沖，不給分 (+0)`
+      label: `方向未明（${candleDesc}，不計分）`,
+      detail: `收市高於上日但呈${candleDesc}，${oiDesc}，方向未證實不給分 (+0)`
     };
   }
   if (dayDown && (isBullishCandle || lowerReboundRatio >= 0.55)) {
+    const candleDesc = isBullishCandle ? "低開陽燭" : `陰燭長下影回升 ${(lowerReboundRatio * 100).toFixed(0)}%`;
+    const oiDesc = fut.oiChg > 0
+      ? `OI +${fut.oiChg} 可能屬低位博反彈或對沖`
+      : `OI ${fut.oiChg} 屬減倉／平倉減槓桿`;
     return {
       confirmed: false, scoreAdj: 0,
-      label: "方向未明（低開陽燭／低位強彈，不計分）",
-      detail: `收市低於上日但日內陽燭／低位回升 ${(lowerReboundRatio * 100).toFixed(0)}%，OI ${fut.oiChg >= 0 ? "+" : ""}${fut.oiChg} 方向未證實，不給分 (+0)`
+      label: `方向未明（${candleDesc}，不計分）`,
+      detail: `收市低於上日但呈${candleDesc}，${oiDesc}，方向未證實不給分 (+0)`
     };
   }
   if (Math.abs(fut.oiChg) < 500) {
@@ -603,14 +630,18 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     }
   }
 
-  let derivScore = null, derivFormula = "缺少 OI 增減或等值期指張數口徑，拒出黑盒分數";
+  let derivScore = null, derivFormula = "";
   if (basis != null && fut.oiChg != null && isFuturesEqUnit) {
     const basisAdj = basis > 20 ? 5 : basis < -20 ? -5 : 0;
     const oiAdj = oiEval.scoreAdj;
     derivScore = Math.max(0, Math.min(100, 50 + basisAdj + oiAdj));
     derivFormula = `基準50 + 基差(${basisAdj >= 0 ? "+" : ""}${basisAdj}) + OI四象限(${oiAdj >= 0 ? "+" : ""}${oiAdj}，${oiEval.label}) = ${derivScore}`;
-  } else if (basis != null) {
-    derivFormula = `僅有基差(${basis >= 0 ? "+" : ""}${basis}點)，尚缺 OI 增減或等值期指張數，拒出黑盒分數`;
+  } else {
+    const missingParts = [];
+    if (basis == null) missingParts.push("期指日市收市價／日市基差");
+    if (fut.oiChg == null) missingParts.push("當日期指 OI 增減");
+    if (!isFuturesEqUnit) missingParts.push("等值期指張數街貨口徑");
+    derivFormula = `缺少 ${missingParts.join("、")}，依防誤導原則拒出黑盒分數`;
   }
 
   const scores = [
@@ -654,7 +685,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
 function buildMarkdownReport(data, res) {
   const s = data.spot || {}, f = data.futures || {}, b = data.breadth || {}, sb = res.sb, ev = res.eventInfo;
   const lines = [
-    `# 港股期貨審查員 V4.7 定版盤後審計報告（${data.tradeDate}）`,
+    `# 港股期貨審查員 V4.8 盤後審計報告（${data.tradeDate}）`,
     `- 採集時間：${data.collectedAt}｜誠實完整度：${res.effectiveVerified}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
     `- 事件日標註：${ev.isEventDay ? `⚠️ **${ev.eventLabel}**（僅作標註，資金分採用非ETF 100%＋ETF 20% 分解口徑，絕不疊加 ×0.5）` : "普通交易日"}`,
     ``,
@@ -942,12 +973,12 @@ function renderAll() {
       ["街貨日期標註，無舊數據扮新", currentData.cbbcDataDate ? "ok" : "fail", currentData.cbbcUpdatedAt || currentData.cbbcDataDate || "缺日期"],
       ["街貨單位一致性（對沖期指張數）", res.isFuturesEqUnit ? "ok" : "fail", res.isFuturesEqUnit ? "對沖期指張數口徑" : "❌ 非期指張數（現為萬股聚合）"],
       ["啟發式到達率封頂（≤90%）與細貨防誇大", "ok", "基準≤85%，磁吸≤90%，細貨區不加成"],
-      ["OI 四象限方向背離拒給分", "ok", res.oiEval.label]
+      ["OI 四象限方向背離拒給分", res.oiEval.label === "未能核實" ? "warn" : "ok", res.oiEval.label === "未能核實" ? "待核（缺當日 OI 增減）" : res.oiEval.label]
     ];
     document.getElementById("t5").innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <h2>V4.7 定版陷阱檢查清單</h2>
+          <h2>V4.8 陷阱檢查清單</h2>
           <div class="table-wrap"><table>
             <thead><tr><th>檢查項目</th><th class="num">結果</th><th>說明</th></tr></thead>
             <tbody>${traps.map(([t, st, note]) => {
@@ -1023,6 +1054,7 @@ function renderAll() {
         </div>
       </div>
     `;
+    renderBacktestTab();
   } catch (e) {
     const b = document.getElementById("errBanner");
     b.style.display = "block";
@@ -1184,7 +1216,7 @@ function downloadMarkdownReport() {
   const md = buildMarkdownReport(currentData, analyzeData(currentData, liveFuturesInput, simulateMissingBasis));
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([md], { type: "text/markdown;charset=utf-8" }));
-  a.download = `V47Final_Audit_Report_${currentData.tradeDate}.md`;
+  a.download = `V48_Audit_Report_${currentData.tradeDate}.md`;
   a.click();
 }
 
@@ -1193,7 +1225,7 @@ function downloadCompactJson() {
   const info = buildCompactAiJson(currentData, res);
   const a = document.createElement("a");
   a.href = URL.createObjectURL(new Blob([info.text], { type: "application/json;charset=utf-8" }));
-  a.download = `V47Final_Compact_${currentData.tradeDate}.json`;
+  a.download = `V48_Compact_${currentData.tradeDate}.json`;
   a.click();
 }
 function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; manualEventOverride = "auto"; manualEtfNetOverride = null; renderAll(); }
@@ -1221,6 +1253,282 @@ function parsePastedCBBC() {
   document.querySelector('[data-tab="t2"]').click();
 }
 
+
+// ========== V4.8 分頁 ⑧：自動回測記分與三大維度統計 ==========
+function setBacktestScope(scope) {
+  backtestScope = scope;
+  renderBacktestTab();
+}
+
+function fmtPct(v) {
+  return (v == null || Number.isNaN(v)) ? '<span class="tag-na">—</span>' : `${Number(v).toFixed(1)}%`;
+}
+function fmtSignedPct(v) {
+  if (v == null || Number.isNaN(v)) return '<span class="tag-na">—</span>';
+  const n = Number(v);
+  const col = n > 0 ? "var(--bull)" : (n < 0 ? "var(--bear)" : "var(--text)");
+  return `<span style="color:${col}">${n >= 0 ? "+" : ""}${n.toFixed(2)}%</span>`;
+}
+function fmtBrier(v) {
+  return (v == null || Number.isNaN(v)) ? '<span class="tag-na">—</span>' : Number(v).toFixed(4);
+}
+function fmtOutcomeBadge(oc) {
+  if (oc === "win") return '<span class="badge b-bull">✅ 勝</span>';
+  if (oc === "loss") return '<span class="badge b-bear">❌ 負</span>';
+  if (oc === "tie_same_day") return '<span class="badge b-warn">⚖️ 同日雙觸</span>';
+  if (oc === "unhit") return '<span class="badge b-muted">未觸及</span>';
+  return '<span class="badge b-muted">待結算</span>';
+}
+
+function renderBacktestTab() {
+  const el = document.getElementById("t8");
+  if (!el) return;
+
+  if (!backtestLedger) {
+    el.innerHTML = `
+      <div class="card">
+        <h2>⑧ 回測記分＋自動對數（滿 20 個有效交易日解鎖模型裁決）</h2>
+        <div class="notice">
+          ⏳ <b>尚未讀到 <code>./data/backtest_ledger.json</code></b>：請先將 V4.8 嘅 <code>collector.py</code> 同 <code>index.html</code> 上傳至 GitHub 並手動跑一次 <b>Actions → Run workflow</b>，系統會自動掃描 <code>data/</code> 內所有歷史快照建立對數帳本（嚴守「絕不編造」原則，未有真實帳本前不顯示假數據）。
+        </div>
+        <button class="btn btn-primary" onclick="tryLoadGitHubData(true)">🔄 重新讀取最新 GitHub 數據與回測帳本</button>
+      </div>
+    `;
+    return;
+  }
+
+  const L = backtestLedger;
+  const req = L.minDaysRequired || 20;
+  const t1 = L.validSettledDays?.t1 ?? 0;
+  const t3 = L.validSettledDays?.t3 ?? 0;
+  const t5 = L.validSettledDays?.t5 ?? 0;
+  const pctDone = Math.min(100, Math.round((t5 / req) * 100));
+  const unlocked = !!L.unlocked;
+  const S = (L.summary && L.summary[backtestScope]) ? L.summary[backtestScope] : (L.summary?.allDays || {});
+  const c1 = S.calibration1d || {}, c3 = S.calibration3d || {}, c5 = S.calibration5d || {};
+  const dn = S.duelNearest5d || {}, dm = S.duelMax5d || {};
+  const rp = S.resonance?.plain || {}, rw = S.resonance?.withEmaOrLadder || {};
+  const ex = S.extremeRatio || {};
+
+  let verdictHtml = "";
+  if (!unlocked) {
+    verdictHtml = `
+      <div class="notice">
+        🔒 <b>20 個有效交易日保護鎖運作中（目前 T+5 已結算 ${t5} / ${req} 日，尚欠 ${Math.max(0, req - t5)} 個交易日）</b>：
+        系統已每日自動對數記分，但樣本未滿 ${req} 日前<b>禁止下達模型優劣定論或微調磁吸參數</b>，避免受短期雜訊誤導。
+      </div>
+    `;
+  } else {
+    const db = c3.deltaBrier;
+    let verdictText = "樣本不足以比較 Brier Score。";
+    if (db != null) {
+      if (db <= -0.005) verdictText = `✅ 四因子磁吸 3 日 Brier Score (${c3.brierMagnet}) 優於純 ATR (${c3.brierAtr}) ${Math.abs(db).toFixed(4)}，具有正向校準價值。`;
+      else if (db >= 0.005) verdictText = `⚠️ 四因子磁吸 3 日 Brier Score (${c3.brierMagnet}) 遜於純 ATR (${c3.brierAtr}) +${db.toFixed(4)}，建議精簡或取消磁吸加權。`;
+      else verdictText = `⚖️ 四因子磁吸 (${c3.brierMagnet}) 與純 ATR (${c3.brierAtr}) 表現持平（差值 ${db >= 0 ? "+" : ""}${db.toFixed(4)}），距離與 ATR 仍為決定性主因。`;
+    }
+    verdictHtml = `<div class="notice" style="background:var(--bull-bg);border-color:rgba(16,185,129,.45);color:#d1fae5;">🔓 <b>已滿 ${req} 個有效交易日・裁決解鎖</b>：${verdictText}</div>`;
+  }
+
+  const extremeRows = [
+    ["牛極端（近價牛 ≥70%）— 全部", ex.bull70Plus_all],
+    ["　└ 強勢環境（收市 > EMA20）", ex.bull70Plus_aboveEma20],
+    ["　└ 弱勢環境（收市 ≤ EMA20）", ex.bull70Plus_belowEma20],
+    ["牛超極端（近價牛 ≥80%）— 全部", ex.bull80Plus_all],
+    ["均衡區（近價牛 35%–65%）— 全部", ex.balanced_all],
+    ["熊極端（近價熊 ≥70%）— 全部", ex.bear70Plus_all],
+    ["　└ 強勢環境（收市 > EMA20）", ex.bear70Plus_aboveEma20],
+    ["　└ 弱勢環境（收市 ≤ EMA20）", ex.bear70Plus_belowEma20],
+  ];
+
+  el.innerHTML = `
+    <div class="card">
+      <div class="top-row">
+        <div>
+          <h2>⑧ 自動回測記分帳本（更新：${L.updatedAt || "未能核實"}）</h2>
+          <div class="subtitle">四重防污染閘門：無未來函數（嚴格 T+1 起驗收）｜只收晚間對沖期指終版街貨｜事件日分層隔離｜同日雙殺拒猜。</div>
+        </div>
+        <div style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;">
+          <div class="seg-group">
+            <button class="seg-btn ${backtestScope === "allDays" ? "active" : ""}" onclick="setBacktestScope('allDays')">全樣本 (${L.summary?.allDays?.validDaysCount ?? 0}日)</button>
+            <button class="seg-btn ${backtestScope === "exEventDays" ? "active" : ""}" onclick="setBacktestScope('exEventDays')">剔除事件日 (${L.summary?.exEventDays?.validDaysCount ?? 0}日)</button>
+          </div>
+          <button class="btn btn-ai" onclick="copyBacktestJson()">📋 複製回測記分 JSON</button>
+          <button class="btn" onclick="downloadBacktestJson()">⬇️ 匯出 JSON</button>
+          <button class="btn" onclick="downloadBacktestCsv()">⬇️ 匯出對數表 (.csv)</button>
+        </div>
+      </div>
+
+      <div style="margin-top:12px;">
+        <div style="display:flex;justify-content:space-between;font-size:0.82rem;flex-wrap:wrap;gap:6px;">
+          <span><b>T+5 完整結算進度</b>：<span class="mono">${t5} / ${req}</span> 個有效交易日（${pctDone}%）</span>
+          <span style="color:var(--muted)">T+1 已結算 ${t1} 日｜T+3 已結算 ${t3} 日｜有效快照 ${L.validSnapshotsCount ?? 0}/${L.totalSnapshotsScanned ?? 0}（已過濾 ${(L.skippedSnapshots || []).length} 份）</span>
+        </div>
+        <div class="prog-track"><div class="prog-fill" style="width:${pctDone}%;"></div></div>
+      </div>
+      ${verdictHtml}
+    </div>
+
+    <div class="grid-2">
+      <div class="card">
+        <h2>維度一 (A)：到達率校準 — Brier Score 對決（越細越準）</h2>
+        <p class="subtitle">公式：<span class="mono">BS = (1/N) × Σ(預測機率 − 實際結果)²</span>（0 為完美，0.25 等同掟銀仔；差值為負代表磁吸優於純 ATR）。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>預測期</th><th class="num">結算區數</th><th class="num">純 ATR (BS)</th><th class="num">四因子磁吸 (BS)</th><th class="num">差值 (磁吸−ATR)</th></tr></thead>
+          <tbody>
+            ${[["1 日到達", c1], ["3 日到達（主驗收）", c3], ["5 日到達", c5]].map(([lbl, obj]) => {
+              const d = obj.deltaBrier;
+              const dTxt = d == null ? '<span class="tag-na">—</span>' : `<span style="color:${d < 0 ? "var(--bull)" : (d > 0 ? "var(--bear)" : "var(--muted)")}">${d >= 0 ? "+" : ""}${d.toFixed(4)}</span>`;
+              return `<tr><td><b>${lbl}</b></td><td class="num">${obj.count ?? 0}</td><td class="num">${fmtBrier(obj.brierAtr)}</td><td class="num"><b>${fmtBrier(obj.brierMagnet)}</b></td><td class="num">${dTxt}</td></tr>`;
+            }).join("")}
+          </tbody>
+        </table></div>
+
+        <h3 style="margin:14px 0 6px;font-size:0.9rem;color:var(--text);">5 日對決勝率（同日雙觸單列，絕不估算先後）</h3>
+        <div class="table-wrap"><table>
+          <thead><tr><th>對決組別</th><th class="num">勝</th><th class="num">負</th><th class="num">同日雙觸</th><th class="num">雙未到</th><th class="num">待結算</th><th class="num">有效勝率</th></tr></thead>
+          <tbody>
+            <tr><td>⚔️ 第一戰（最近熊 vs 最近牛）</td><td class="num">${dn.wins ?? 0}</td><td class="num">${dn.losses ?? 0}</td><td class="num">${dn.tiesSameDay ?? 0}</td><td class="num">${dn.unhit ?? 0}</td><td class="num">${dn.pending ?? 0}</td><td class="num"><b>${fmtPct(dn.winRatePct)}</b></td></tr>
+            <tr><td>🏛️ 最大重貨區（最大熊 vs 最大牛）</td><td class="num">${dm.wins ?? 0}</td><td class="num">${dm.losses ?? 0}</td><td class="num">${dm.tiesSameDay ?? 0}</td><td class="num">${dm.unhit ?? 0}</td><td class="num">${dm.pending ?? 0}</td><td class="num"><b>${fmtPct(dm.winRatePct)}</b></td></tr>
+          </tbody>
+        </table></div>
+      </div>
+
+      <div class="card">
+        <h2>維度一 (B)：3 日到達率四檔可靠性分箱表</h2>
+        <p class="subtitle">檢查話 70%–90% 嘅區間，實際 3 個交易日內有幾多成真正被觸及。</p>
+        <div class="table-wrap"><table>
+          <thead><tr><th>磁吸預測分箱</th><th class="num">樣本區數</th><th class="num">純 ATR 均率</th><th class="num">磁吸均率</th><th class="num">實際觸及率</th></tr></thead>
+          <tbody>
+            ${(c3.buckets && c3.buckets.length) ? c3.buckets.map(b => `<tr>
+              <td class="mono">${b.range}</td>
+              <td class="num">${b.count}</td>
+              <td class="num">${fmtPct(b.avgPredAtrPct)}</td>
+              <td class="num">${fmtPct(b.avgPredMagnetPct)}</td>
+              <td class="num"><b>${fmtPct(b.actualHitPct)}</b></td>
+            </tr>`).join("") : '<tr><td colspan="5" class="tag-na">待累積滿 3 個交易日後自動計算</td></tr>'}
+          </tbody>
+        </table></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <h2>維度二：重貨區共振效應（純街貨重貨區 vs EMA20／固定階梯 ±50 點共振區）</h2>
+      <p class="subtitle">重貨區定義：未觸及街貨佔比 ≥15% 或該方向前兩大。觸及後追蹤 D0 至 D0+2 三個交易日走勢分類。</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>重貨區組別</th><th class="num">已結算觸及數</th><th class="num">加速穿透 (Sweep & Run)</th><th class="num">觸及反轉 (Touch & Reject)</th><th class="num">區間消化 (Chop)</th><th class="num">待結算</th></tr></thead>
+        <tbody>
+          <tr>
+            <td><b>單純街貨重貨區（無技術共振）</b></td>
+            <td class="num">${rp.touched ?? 0}</td>
+            <td class="num">${rp.sweepAndRun ?? 0} (${fmtPct(rp.sweepAndRunPct)})</td>
+            <td class="num">${rp.touchAndReject ?? 0} (${fmtPct(rp.touchAndRejectPct)})</td>
+            <td class="num">${rp.chopAbsorb ?? 0} (${fmtPct(rp.chopAbsorbPct)})</td>
+            <td class="num">${rp.pending ?? 0}</td>
+          </tr>
+          <tr>
+            <td><b>共振重貨區（疊加 EMA20 或固定階梯）</b></td>
+            <td class="num">${rw.touched ?? 0}</td>
+            <td class="num"><b>${rw.sweepAndRun ?? 0} (${fmtPct(rw.sweepAndRunPct)})</b></td>
+            <td class="num"><b>${rw.touchAndReject ?? 0} (${fmtPct(rw.touchAndRejectPct)})</b></td>
+            <td class="num">${rw.chopAbsorb ?? 0} (${fmtPct(rw.chopAbsorbPct)})</td>
+            <td class="num">${rw.pending ?? 0}</td>
+          </tr>
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>維度三：近價（±1,000 點）牛熊比例極端值 × EMA20 趨勢環境矩陣</h2>
+      <p class="subtitle">剔除 1,000 點以外遠價死貨，觀察近身持倉極端失衡時，後續 3／5 日實際收市回報及重倉邊被掃機率。</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>近價牛熊比例檔位 × 趨勢環境</th><th class="num">日數 (5日已結)</th><th class="num">3日均回報</th><th class="num">3日中位數</th><th class="num">5日均回報</th><th class="num">5日中位數</th><th class="num">5日重倉邊被掃率</th></tr></thead>
+        <tbody>
+          ${extremeRows.map(([lbl, g]) => {
+            const x = g || {};
+            return `<tr>
+              <td>${lbl}</td>
+              <td class="num">${x.days ?? 0} (${x.settled5d ?? 0})</td>
+              <td class="num">${fmtSignedPct(x.avgRet3dPct)}</td>
+              <td class="num">${fmtSignedPct(x.medRet3dPct)}</td>
+              <td class="num">${fmtSignedPct(x.avgRet5dPct)}</td>
+              <td class="num">${fmtSignedPct(x.medRet5dPct)}</td>
+              <td class="num"><b>${fmtPct(x.heavySideSweep5dPct)}</b></td>
+            </tr>`;
+          }).join("")}
+        </tbody>
+      </table></div>
+    </div>
+
+    <div class="card">
+      <h2>每日自動對數明細（最新日期排最前）</h2>
+      <div class="table-wrap"><table>
+        <thead><tr><th>交易日</th><th>標籤</th><th class="num">現貨收市</th><th class="num">近價牛:熊 (±1000)</th><th class="num">3日近價淨增(牛/熊)</th><th>第一戰對決 (5日)</th><th class="num">T+1</th><th class="num">T+3</th><th class="num">T+5</th></tr></thead>
+        <tbody>
+          ${(L.records && L.records.length) ? L.records.map(r => {
+            const nr = r.nearRatio || {};
+            const dnR = r.duelNearest || {};
+            const favLbl = dnR.favored === "bear" ? `偏熊(${dnR.bearLow})` : `偏牛(${dnR.bullHigh})`;
+            return `<tr>
+              <td class="mono">${r.date}</td>
+              <td>${r.isEventDay ? '<span class="badge b-warn">事件日</span>' : '<span class="badge b-muted">普通</span>'} ${r.aboveEma20 === true ? '<span class="badge b-bull">&gt;EMA20</span>' : (r.aboveEma20 === false ? '<span class="badge b-bear">≤EMA20</span>' : "")}</td>
+              <td class="num">${fmt(r.spotClose)}</td>
+              <td class="num">${nr.bullPct != null ? `${nr.bullPct}% : ${nr.bearPct}%` : "—"}</td>
+              <td class="num">${nr.netAdd3dBull != null ? `${fmtSigned(nr.netAdd3dBull, 0)} / ${fmtSigned(nr.netAdd3dBear, 0)}` : "—"}</td>
+              <td><span class="mono" style="font-size:0.78rem;">${favLbl}</span> ${fmtOutcomeBadge(dnR.outcome5d)}</td>
+              <td class="num">${fmtSignedPct(r.fwdRet?.d1Pct)}</td>
+              <td class="num">${fmtSignedPct(r.fwdRet?.d3Pct)}</td>
+              <td class="num">${fmtSignedPct(r.fwdRet?.d5Pct)}</td>
+            </tr>`;
+          }).join("") : '<tr><td colspan="9" class="tag-na">暫無已入帳交易日記錄</td></tr>'}
+        </tbody>
+      </table></div>
+      ${(L.skippedSnapshots && L.skippedSnapshots.length)
+        ? `<p class="subtitle" style="margin-top:10px;">已自動過濾（未入帳）之歷史快照：${L.skippedSnapshots.map(s => `${s.date}（${s.reason}）`).join("；")}</p>`
+        : ""}
+    </div>
+  `;
+}
+
+async function copyBacktestJson() {
+  if (!backtestLedger) { showToast("⚠️ 尚未載入回測帳本。"); return; }
+  const text = JSON.stringify(backtestLedger, null, 2);
+  const ok = await copyTextToClipboard(text);
+  showToast(ok ? `✅ 已複製回測記分 JSON（${backtestLedger.validSnapshotsCount} 日樣本，可直接貼俾 AI 審計）！` : "⚠️ 複製失敗。");
+}
+
+function downloadBacktestJson() {
+  if (!backtestLedger) { showToast("⚠️ 尚未載入回測帳本。"); return; }
+  const text = JSON.stringify(backtestLedger, null, 2);
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob([text], { type: "application/json;charset=utf-8" }));
+  a.download = `V48_Backtest_Ledger_${currentData.tradeDate}.json`;
+  a.click();
+}
+
+function downloadBacktestCsv() {
+  if (!backtestLedger || !backtestLedger.records) { showToast("⚠️ 尚未載入回測帳本。"); return; }
+  const header = [
+    "date", "isEventDay", "spotClose", "ema20", "aboveEma20", "atr14",
+    "nearBullPct", "nearBearPct", "netAdd3dBull", "netAdd3dBear",
+    "duelNearestFavored", "duelNearestOutcome5d", "heavySideSweep5d",
+    "fwdRet1dPct", "fwdRet3dPct", "fwdRet5dPct"
+  ];
+  const rows = [header.join(",")];
+  backtestLedger.records.forEach(r => {
+    const vals = [
+      r.date, r.isEventDay, r.spotClose ?? "", r.ema20 ?? "", r.aboveEma20 ?? "", r.atr14 ?? "",
+      r.nearRatio?.bullPct ?? "", r.nearRatio?.bearPct ?? "", r.nearRatio?.netAdd3dBull ?? "", r.nearRatio?.netAdd3dBear ?? "",
+      r.duelNearest?.favored ?? "", r.duelNearest?.outcome5d ?? "", r.heavySideSweep5d ?? "",
+      r.fwdRet?.d1Pct ?? "", r.fwdRet?.d3Pct ?? "", r.fwdRet?.d5Pct ?? ""
+    ];
+    rows.push(vals.join(","));
+  });
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(new Blob(["\uFEFF" + rows.join("\n")], { type: "text/csv;charset=utf-8" }));
+  a.download = `V48_Backtest_Daily_${currentData.tradeDate}.csv`;
+  a.click();
+}
+
 async function tryLoadGitHubData(manual = false) {
   try {
     const r = await fetch("./data/latest.json?t=" + Date.now());
@@ -1232,6 +1540,10 @@ async function tryLoadGitHubData(manual = false) {
     try {
       const idxR = await fetch("./data/index.json?t=" + Date.now());
       if (idxR.ok) historyDates = (await idxR.json()).dates || [];
+    } catch (_) {}
+    try {
+      const btR = await fetch("./data/backtest_ledger.json?t=" + Date.now());
+      if (btR.ok) backtestLedger = await btR.json();
     } catch (_) {}
     renderAll();
     if (manual) alert("已成功載入 GitHub 最新數據：" + json.tradeDate);
