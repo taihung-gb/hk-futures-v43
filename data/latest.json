@@ -8,17 +8,17 @@
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-24",
-  "collectedAt": "2026-12-24 18:16 HKT",
-  "cbbcDataDate": "2026-12-23",
-  "cbbcUpdatedAt": "2026-12-24 08:04 HKT",
+  "collectedAt": "2026-12-24 23:13 HKT",
+  "cbbcDataDate": "2026-12-24",
+  "cbbcUpdatedAt": "2026-12-24 22:05 HKT",
   "sameDayMergedFields": [],
   "completeness": {
-    "verified": 51,
+    "verified": 70,
     "total": 88,
     "breakdown": {
       "spot_ohlcv": 16,
       "indicators": 12,
-      "futures_oi": 3,
+      "futures_oi": 22,
       "cbbc": 14,
       "breadth": 0,
       "southbound": 6
@@ -34,29 +34,29 @@
   },
   "futures": {
     "dayClose": null,
-    "settlement": null,
+    "settlement": 22727.0,
     "nightClose": null,
-    "oi": null,
-    "oiChg": null,
+    "oi": 81142,
+    "oiChg": -10551,
     "noi": null,
-    "volume": null,
-    "vol20Avg": 82127,
+    "volume": 61129,
+    "vol20Avg": 79698,
     "volSampleDays": 20,
-    "avgBasis5d": 28.54,
-    "avgBasis20d": -3.85,
-    "nextMonth": null,
-    "nextMonthOi": null,
-    "nextMonthOiChg": null,
-    "nextMonthOiRatio": null,
-    "combinedOi": null,
-    "combinedOiChg": null,
-    "frontMonth": null,
-    "hkexReportDate": "2026-12-23",
+    "avgBasis5d": 21.0,
+    "avgBasis20d": -1.08,
+    "nextMonth": "JAN-27",
+    "nextMonthOi": 72412,
+    "nextMonthOiChg": 11014,
+    "nextMonthOiRatio": 47.2,
+    "combinedOi": 153554,
+    "combinedOiChg": 463,
+    "frontMonth": "DEC-26",
+    "hkexReportDate": "2026-12-24",
     "hkexReportStatus": "Final",
-    "hkexIsStale": true,
+    "hkexIsStale": false,
     "hkexOiProvisional": false,
     "hkexOiProvisionalReason": null,
-    "source": "HKEX歷史基線(2026-12-23，當日未更新)"
+    "source": "HKEX官方日報(2026-12-24·Final，回補20日)"
   },
   "indicators": {
     "ema20": 22448.95,
@@ -421,197 +421,197 @@
         "type": "bear",
         "low": 24100,
         "high": 24199,
-        "qty": 29.7,
-        "chg": 16.0
+        "qty": 31.0,
+        "chg": 1.0
       },
       {
         "type": "bear",
         "low": 24000,
         "high": 24099,
-        "qty": 87.5,
-        "chg": 30.0
+        "qty": 87.6,
+        "chg": 0.0
       },
       {
         "type": "bear",
         "low": 23900,
         "high": 23999,
-        "qty": 35.9,
-        "chg": 11.0
+        "qty": 36.4,
+        "chg": 0.0
       },
       {
         "type": "bear",
         "low": 23800,
         "high": 23899,
-        "qty": 49.2,
-        "chg": -0.0
+        "qty": 47.3,
+        "chg": -2.0
       },
       {
         "type": "bear",
         "low": 23700,
         "high": 23799,
-        "qty": 52.8,
-        "chg": 10.0
+        "qty": 46.6,
+        "chg": -6.0
       },
       {
         "type": "bear",
         "low": 23600,
         "high": 23699,
-        "qty": 537.1,
-        "chg": 123.0
+        "qty": 518.0,
+        "chg": -19.0
       },
       {
         "type": "bear",
         "low": 23500,
         "high": 23599,
-        "qty": 404.2,
-        "chg": 292.0
+        "qty": 369.5,
+        "chg": -35.0
       },
       {
         "type": "bear",
         "low": 23400,
         "high": 23499,
-        "qty": 216.9,
-        "chg": 104.0
+        "qty": 214.9,
+        "chg": -2.0
       },
       {
         "type": "bear",
         "low": 23300,
         "high": 23399,
-        "qty": 208.9,
-        "chg": 183.0
+        "qty": 202.5,
+        "chg": -6.0
       },
       {
         "type": "bear",
         "low": 23200,
         "high": 23299,
-        "qty": 689.6,
-        "chg": 467.0
+        "qty": 488.9,
+        "chg": -201.0
       },
       {
         "type": "bear",
         "low": 23100,
         "high": 23199,
-        "qty": 514.2,
-        "chg": 425.0
+        "qty": 380.3,
+        "chg": -134.0
       },
       {
         "type": "bear",
         "low": 23000,
         "high": 23099,
-        "qty": 623.8,
-        "chg": 338.0
+        "qty": 488.3,
+        "chg": -136.0
       },
       {
         "type": "bear",
         "low": 22900,
         "high": 22999,
-        "qty": 810.7,
-        "chg": 555.0
+        "qty": 684.2,
+        "chg": -127.0
       },
       {
         "type": "bear",
         "low": 22800,
         "high": 22899,
-        "qty": 157.0,
-        "chg": -285.0
+        "qty": 136.0,
+        "chg": -21.0
+      },
+      {
+        "type": "bull",
+        "low": 22200,
+        "high": 22299,
+        "qty": 206.8,
+        "chg": 207.0
+      },
+      {
+        "type": "bull",
+        "low": 22100,
+        "high": 22199,
+        "qty": 11.4,
+        "chg": 11.0
       },
       {
         "type": "bull",
         "low": 22000,
         "high": 22099,
-        "qty": 661.2,
-        "chg": 440.0
+        "qty": 795.1,
+        "chg": 134.0
       },
       {
         "type": "bull",
         "low": 21900,
         "high": 21999,
-        "qty": 268.5,
-        "chg": -11.0
+        "qty": 224.9,
+        "chg": -44.0
       },
       {
         "type": "bull",
         "low": 21800,
         "high": 21899,
-        "qty": 245.1,
-        "chg": -95.0
+        "qty": 240.1,
+        "chg": -5.0
       },
       {
         "type": "bull",
         "low": 21700,
         "high": 21799,
-        "qty": 357.0,
-        "chg": -80.0
+        "qty": 342.6,
+        "chg": -14.0
       },
       {
         "type": "bull",
         "low": 21600,
         "high": 21699,
-        "qty": 349.6,
-        "chg": -102.0
+        "qty": 351.0,
+        "chg": 1.0
       },
       {
         "type": "bull",
         "low": 21500,
         "high": 21599,
-        "qty": 514.2,
-        "chg": -223.0
+        "qty": 520.5,
+        "chg": 6.0
       },
       {
         "type": "bull",
         "low": 21400,
         "high": 21499,
-        "qty": 514.6,
-        "chg": -71.0
+        "qty": 501.0,
+        "chg": -14.0
       },
       {
         "type": "bull",
         "low": 21300,
         "high": 21399,
-        "qty": 390.5,
-        "chg": -110.0
+        "qty": 363.1,
+        "chg": -27.0
       },
       {
         "type": "bull",
         "low": 21200,
         "high": 21299,
-        "qty": 321.7,
-        "chg": -23.0
+        "qty": 343.2,
+        "chg": 21.0
       },
       {
         "type": "bull",
         "low": 21100,
         "high": 21199,
-        "qty": 140.8,
-        "chg": -17.0
+        "qty": 138.4,
+        "chg": -2.0
       },
       {
         "type": "bull",
         "low": 21000,
         "high": 21099,
-        "qty": 204.8,
-        "chg": -58.0
+        "qty": 193.4,
+        "chg": -11.0
       },
       {
         "type": "bull",
         "low": 20900,
         "high": 20999,
-        "qty": 52.7,
-        "chg": -24.0
-      },
-      {
-        "type": "bull",
-        "low": 20800,
-        "high": 20899,
-        "qty": 28.7,
-        "chg": -18.0
-      },
-      {
-        "type": "bull",
-        "low": 20700,
-        "high": 20799,
-        "qty": 44.5,
-        "chg": -9.0
+        "qty": 50.0,
+        "chg": -3.0
       }
     ]
   },
@@ -625,35 +625,11 @@
       "reason": "未能核實"
     },
     {
-      "item": "當日 HKEX 期指日報 (2026-12-24)",
-      "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261224.htm)"
-      ],
-      "reason": "HKEX 日報尚未更新至 2026-12-24 (最新僅有 2026-12-23)，已保留歷史均量／基差基線並清空當日結算/OI/增減"
-    },
-    {
-      "item": "當月期指結算價",
-      "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261224.htm)"
-      ],
-      "reason": "未能核實"
-    },
-    {
       "item": "夜期收市價（當晚收市後口徑）",
       "tried": [
         "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
       ],
       "reason": "etnet 夜期未能核實（V4.8.2 已嚴禁以 HKEX 日報 T+1 上晚收市價冒充當晚夜期）"
-    },
-    {
-      "item": "當月期指未平倉量 (OI) 或單日增減",
-      "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261224.htm)"
-      ],
-      "reason": "部分未能核實"
     },
     {
       "item": "港股市寬（升跌家數）",
