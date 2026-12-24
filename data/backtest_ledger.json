@@ -1,11 +1,11 @@
 {
   "schemaVersion": "V4.8-Backtest",
-  "updatedAt": "2026-12-24 01:58 HKT",
+  "updatedAt": "2026-12-24 18:16 HKT",
   "minDaysRequired": 20,
-  "totalSnapshotsScanned": 4,
+  "totalSnapshotsScanned": 5,
   "validSnapshotsCount": 3,
   "validSettledDays": {
-    "t1": 2,
+    "t1": 3,
     "t3": 1,
     "t5": 0
   },
@@ -14,24 +14,24 @@
     "allDays": {
       "validDaysCount": 3,
       "calibration1d": {
-        "count": 54,
-        "brierAtr": 0.0927,
-        "brierMagnet": 0.0936,
-        "deltaBrier": 0.0009,
+        "count": 81,
+        "brierAtr": 0.0652,
+        "brierMagnet": 0.0674,
+        "deltaBrier": 0.0022,
         "buckets": [
           {
             "range": "0–25%",
-            "count": 41,
-            "avgPredAtrPct": 3.3,
-            "avgPredMagnetPct": 3.6,
-            "actualHitPct": 4.9
+            "count": 66,
+            "avgPredAtrPct": 3.1,
+            "avgPredMagnetPct": 3.4,
+            "actualHitPct": 3.0
           },
           {
             "range": "25–50%",
-            "count": 7,
-            "avgPredAtrPct": 32.4,
-            "avgPredMagnetPct": 34.9,
-            "actualHitPct": 28.6
+            "count": 9,
+            "avgPredAtrPct": 32.2,
+            "avgPredMagnetPct": 35.7,
+            "actualHitPct": 22.2
           },
           {
             "range": "50–75%",
@@ -208,24 +208,24 @@
     "exEventDays": {
       "validDaysCount": 2,
       "calibration1d": {
-        "count": 27,
-        "brierAtr": 0.128,
-        "brierMagnet": 0.1256,
-        "deltaBrier": -0.0024,
+        "count": 54,
+        "brierAtr": 0.0691,
+        "brierMagnet": 0.0703,
+        "deltaBrier": 0.0012,
         "buckets": [
           {
             "range": "0–25%",
-            "count": 21,
-            "avgPredAtrPct": 3.4,
-            "avgPredMagnetPct": 3.7,
-            "actualHitPct": 9.5
+            "count": 46,
+            "avgPredAtrPct": 3.0,
+            "avgPredMagnetPct": 3.3,
+            "actualHitPct": 4.3
           },
           {
             "range": "25–50%",
-            "count": 3,
-            "avgPredAtrPct": 33.1,
-            "avgPredMagnetPct": 34.3,
-            "actualHitPct": 66.7
+            "count": 5,
+            "avgPredAtrPct": 32.4,
+            "avgPredMagnetPct": 36.0,
+            "actualHitPct": 40.0
           },
           {
             "range": "50–75%",
@@ -375,6 +375,10 @@
     {
       "date": "2026-12-21",
       "reason": "街貨日期 (2026-12-23) ≠ 交易日 (2026-12-21)"
+    },
+    {
+      "date": "2026-12-24",
+      "reason": "街貨日期 (2026-12-23) ≠ 交易日 (2026-12-24)"
     }
   ],
   "records": [
@@ -413,7 +417,7 @@
       },
       "heavySideSweep5d": null,
       "fwdRet": {
-        "d1Pct": null,
+        "d1Pct": 0.46,
         "d3Pct": null,
         "d5Pct": null
       },
@@ -427,7 +431,7 @@
           "p3Atr": 41.6,
           "p3Magnet": 50.6,
           "resonance": [],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
@@ -441,7 +445,7 @@
           "p3Atr": 7.2,
           "p3Magnet": 7.2,
           "resonance": [],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
@@ -457,7 +461,7 @@
           "resonance": [
             "RES_LADDER"
           ],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
@@ -471,7 +475,7 @@
           "p3Atr": 61.4,
           "p3Magnet": 76.3,
           "resonance": [],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
