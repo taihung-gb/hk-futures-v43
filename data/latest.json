@@ -8,9 +8,9 @@
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-28",
-  "collectedAt": "2026-12-28 23:13 HKT",
+  "collectedAt": "2026-12-28 23:45 HKT",
   "cbbcDataDate": "2026-12-28",
-  "cbbcUpdatedAt": "2026-12-28 22:05 HKT",
+  "cbbcUpdatedAt": "2026-12-28 23:04 HKT",
   "sameDayMergedFields": [],
   "completeness": {
     "verified": 70,
@@ -619,8 +619,7 @@
     {
       "item": "當月恒指期貨日市收市價",
       "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261228.htm)"
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
       ],
       "reason": "未能核實"
     },
