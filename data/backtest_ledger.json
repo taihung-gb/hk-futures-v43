@@ -1,12 +1,12 @@
 {
   "schemaVersion": "V4.8-Backtest",
-  "updatedAt": "2026-12-28 23:45 HKT",
+  "updatedAt": "2026-12-29 18:19 HKT",
   "minDaysRequired": 20,
-  "totalSnapshotsScanned": 6,
+  "totalSnapshotsScanned": 7,
   "validSnapshotsCount": 5,
   "validSettledDays": {
-    "t1": 4,
-    "t3": 2,
+    "t1": 5,
+    "t3": 3,
     "t5": 1
   },
   "unlocked": false,
@@ -14,74 +14,74 @@
     "allDays": {
       "validDaysCount": 5,
       "calibration1d": {
-        "count": 109,
-        "brierAtr": 0.0594,
-        "brierMagnet": 0.0622,
-        "deltaBrier": 0.0028,
+        "count": 136,
+        "brierAtr": 0.0583,
+        "brierMagnet": 0.0623,
+        "deltaBrier": 0.004,
         "buckets": [
           {
             "range": "0–25%",
-            "count": 90,
-            "avgPredAtrPct": 3.2,
-            "avgPredMagnetPct": 3.4,
-            "actualHitPct": 2.2
+            "count": 112,
+            "avgPredAtrPct": 3.3,
+            "avgPredMagnetPct": 3.5,
+            "actualHitPct": 1.8
           },
           {
             "range": "25–50%",
-            "count": 11,
-            "avgPredAtrPct": 31.9,
-            "avgPredMagnetPct": 35.2,
-            "actualHitPct": 18.2
+            "count": 14,
+            "avgPredAtrPct": 32.4,
+            "avgPredMagnetPct": 35.6,
+            "actualHitPct": 14.3
           },
           {
             "range": "50–75%",
-            "count": 8,
-            "avgPredAtrPct": 62.3,
-            "avgPredMagnetPct": 65.4,
-            "actualHitPct": 25.0
+            "count": 9,
+            "avgPredAtrPct": 61.9,
+            "avgPredMagnetPct": 64.4,
+            "actualHitPct": 22.2
           },
           {
             "range": "75–90%",
-            "count": 0,
-            "avgPredAtrPct": null,
-            "avgPredMagnetPct": null,
-            "actualHitPct": null
+            "count": 1,
+            "avgPredAtrPct": 80.4,
+            "avgPredMagnetPct": 90.0,
+            "actualHitPct": 0.0
           }
         ]
       },
       "calibration3d": {
-        "count": 54,
-        "brierAtr": 0.1489,
-        "brierMagnet": 0.1523,
-        "deltaBrier": 0.0034,
+        "count": 81,
+        "brierAtr": 0.1171,
+        "brierMagnet": 0.1261,
+        "deltaBrier": 0.009,
         "buckets": [
           {
             "range": "0–25%",
-            "count": 30,
-            "avgPredAtrPct": 8.6,
-            "avgPredMagnetPct": 8.8,
-            "actualHitPct": 3.3
+            "count": 51,
+            "avgPredAtrPct": 8.5,
+            "avgPredMagnetPct": 8.7,
+            "actualHitPct": 2.0
           },
           {
             "range": "25–50%",
-            "count": 11,
-            "avgPredAtrPct": 34.1,
-            "avgPredMagnetPct": 36.9,
-            "actualHitPct": 45.5
+            "count": 14,
+            "avgPredAtrPct": 34.3,
+            "avgPredMagnetPct": 37.7,
+            "actualHitPct": 35.7
           },
           {
             "range": "50–75%",
-            "count": 8,
-            "avgPredAtrPct": 58.2,
-            "avgPredMagnetPct": 63.0,
-            "actualHitPct": 50.0
+            "count": 10,
+            "avgPredAtrPct": 55.7,
+            "avgPredMagnetPct": 61.5,
+            "actualHitPct": 40.0
           },
           {
             "range": "75–90%",
-            "count": 5,
-            "avgPredAtrPct": 78.3,
-            "avgPredMagnetPct": 81.6,
-            "actualHitPct": 40.0
+            "count": 6,
+            "avgPredAtrPct": 75.5,
+            "avgPredMagnetPct": 80.7,
+            "actualHitPct": 33.3
           }
         ]
       },
@@ -199,8 +199,8 @@
         "balanced_all": {
           "days": 5,
           "settled5d": 1,
-          "avgRet3dPct": 1.68,
-          "medRet3dPct": 1.68,
+          "avgRet3dPct": 0.98,
+          "medRet3dPct": 0.69,
           "avgRet5dPct": 1.71,
           "medRet5dPct": 1.71,
           "heavySideSweep5dPct": null
@@ -237,74 +237,74 @@
     "exEventDays": {
       "validDaysCount": 4,
       "calibration1d": {
-        "count": 82,
-        "brierAtr": 0.0601,
+        "count": 109,
+        "brierAtr": 0.0586,
         "brierMagnet": 0.0624,
-        "deltaBrier": 0.0023,
+        "deltaBrier": 0.0038,
         "buckets": [
           {
             "range": "0–25%",
-            "count": 70,
-            "avgPredAtrPct": 3.2,
-            "avgPredMagnetPct": 3.4,
-            "actualHitPct": 2.9
+            "count": 92,
+            "avgPredAtrPct": 3.3,
+            "avgPredMagnetPct": 3.6,
+            "actualHitPct": 2.2
           },
           {
             "range": "25–50%",
-            "count": 7,
-            "avgPredAtrPct": 31.9,
-            "avgPredMagnetPct": 35.1,
-            "actualHitPct": 28.6
-          },
-          {
-            "range": "50–75%",
-            "count": 5,
-            "avgPredAtrPct": 61.9,
-            "avgPredMagnetPct": 64.8,
+            "count": 10,
+            "avgPredAtrPct": 32.5,
+            "avgPredMagnetPct": 35.7,
             "actualHitPct": 20.0
           },
           {
+            "range": "50–75%",
+            "count": 6,
+            "avgPredAtrPct": 61.4,
+            "avgPredMagnetPct": 63.4,
+            "actualHitPct": 16.7
+          },
+          {
             "range": "75–90%",
-            "count": 0,
-            "avgPredAtrPct": null,
-            "avgPredMagnetPct": null,
-            "actualHitPct": null
+            "count": 1,
+            "avgPredAtrPct": 80.4,
+            "avgPredMagnetPct": 90.0,
+            "actualHitPct": 0.0
           }
         ]
       },
       "calibration3d": {
-        "count": 27,
-        "brierAtr": 0.1216,
-        "brierMagnet": 0.1235,
-        "deltaBrier": 0.0019,
+        "count": 54,
+        "brierAtr": 0.0876,
+        "brierMagnet": 0.0986,
+        "deltaBrier": 0.011,
         "buckets": [
           {
             "range": "0–25%",
-            "count": 16,
-            "avgPredAtrPct": 8.8,
-            "avgPredMagnetPct": 9.2,
+            "count": 37,
+            "avgPredAtrPct": 8.5,
+            "avgPredMagnetPct": 8.8,
             "actualHitPct": 0.0
           },
           {
             "range": "25–50%",
-            "count": 5,
-            "avgPredAtrPct": 36.0,
-            "avgPredMagnetPct": 39.3,
-            "actualHitPct": 40.0
+            "count": 8,
+            "avgPredAtrPct": 35.7,
+            "avgPredMagnetPct": 39.8,
+            "actualHitPct": 25.0
           },
           {
             "range": "50–75%",
-            "count": 4,
-            "avgPredAtrPct": 60.1,
-            "avgPredMagnetPct": 63.4,
-            "actualHitPct": 50.0
+            "count": 6,
+            "avgPredAtrPct": 55.4,
+            "avgPredMagnetPct": 60.7,
+            "actualHitPct": 33.3
           },
           {
             "range": "75–90%",
-            "count": 2,
-            "avgPredAtrPct": 79.2,
-            "avgPredMagnetPct": 80.7,
-            "actualHitPct": 50.0
+            "count": 3,
+            "avgPredAtrPct": 73.3,
+            "avgPredMagnetPct": 79.2,
+            "actualHitPct": 33.3
           }
         ]
       },
@@ -393,8 +393,8 @@
         "balanced_all": {
           "days": 4,
           "settled5d": 0,
-          "avgRet3dPct": 0.69,
-          "medRet3dPct": 0.69,
+          "avgRet3dPct": 0.13,
+          "medRet3dPct": 0.13,
           "avgRet5dPct": null,
           "medRet5dPct": null,
           "heavySideSweep5dPct": null
@@ -433,6 +433,10 @@
     {
       "date": "2026-12-21",
       "reason": "街貨日期 (2026-12-23) ≠ 交易日 (2026-12-21)"
+    },
+    {
+      "date": "2026-12-29",
+      "reason": "街貨日期 (2026-12-28) ≠ 交易日 (2026-12-29)"
     }
   ],
   "records": [
@@ -471,7 +475,7 @@
       },
       "heavySideSweep5d": null,
       "fwdRet": {
-        "d1Pct": null,
+        "d1Pct": 0.5,
         "d3Pct": null,
         "d5Pct": null
       },
@@ -485,7 +489,7 @@
           "p3Atr": 63.1,
           "p3Magnet": 75.2,
           "resonance": [],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
@@ -499,7 +503,7 @@
           "p3Atr": 13.5,
           "p3Magnet": 15.2,
           "resonance": [],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
@@ -513,7 +517,7 @@
           "p3Atr": 29.7,
           "p3Magnet": 30.5,
           "resonance": [],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
@@ -527,7 +531,7 @@
           "p3Atr": 38.3,
           "p3Magnet": 44.8,
           "resonance": [],
-          "hit1d": null,
+          "hit1d": false,
           "hit3d": null,
           "hit5d": null,
           "postTouchType": "pending"
@@ -670,7 +674,7 @@
       "heavySideSweep5d": null,
       "fwdRet": {
         "d1Pct": 0.46,
-        "d3Pct": null,
+        "d3Pct": -0.43,
         "d5Pct": null
       },
       "trackedHeavyZones": [
@@ -684,7 +688,7 @@
           "p3Magnet": 50.6,
           "resonance": [],
           "hit1d": false,
-          "hit3d": null,
+          "hit3d": false,
           "hit5d": null,
           "postTouchType": "pending"
         },
@@ -698,7 +702,7 @@
           "p3Magnet": 7.2,
           "resonance": [],
           "hit1d": false,
-          "hit3d": null,
+          "hit3d": false,
           "hit5d": null,
           "postTouchType": "pending"
         },
@@ -714,7 +718,7 @@
             "RES_LADDER"
           ],
           "hit1d": false,
-          "hit3d": null,
+          "hit3d": false,
           "hit5d": null,
           "postTouchType": "pending"
         },
@@ -728,7 +732,7 @@
           "p3Magnet": 76.3,
           "resonance": [],
           "hit1d": false,
-          "hit3d": null,
+          "hit3d": false,
           "hit5d": null,
           "postTouchType": "pending"
         }

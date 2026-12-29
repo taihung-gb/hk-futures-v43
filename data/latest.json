@@ -7,97 +7,89 @@
     "note": null
   },
   "mode": "github_auto",
-  "tradeDate": "2026-12-28",
-  "collectedAt": "2026-12-28 23:45 HKT",
+  "tradeDate": "2026-12-29",
+  "collectedAt": "2026-12-29 18:19 HKT",
   "cbbcDataDate": "2026-12-28",
-  "cbbcUpdatedAt": "2026-12-28 23:04 HKT",
+  "cbbcUpdatedAt": "2026-12-29 08:04 HKT",
   "sameDayMergedFields": [],
   "completeness": {
-    "verified": 70,
+    "verified": 72,
     "total": 88,
     "breakdown": {
       "spot_ohlcv": 16,
       "indicators": 12,
-      "futures_oi": 22,
+      "futures_oi": 18,
       "cbbc": 14,
-      "breadth": 0,
+      "breadth": 6,
       "southbound": 6
     }
   },
   "spot": {
-    "open": 22653.63,
-    "high": 22684.93,
-    "low": 22330.91,
-    "close": 22383.55,
-    "prevClose": 22697.41,
+    "open": 22552.16,
+    "high": 22645.82,
+    "low": 22478.29,
+    "close": 22496.09,
+    "prevClose": 22383.55,
     "source": "Yahoo Finance (yfinance ^HSI 日線)"
   },
   "futures": {
-    "dayClose": null,
-    "settlement": 22359.0,
-    "nightClose": null,
-    "oi": 48182,
-    "oiChg": -30992,
+    "dayClose": 22488.0,
+    "settlement": null,
+    "nightClose": 22526.0,
+    "oi": null,
+    "oiChg": null,
     "noi": null,
-    "volume": 91890,
+    "volume": 59940,
     "vol20Avg": 83794,
     "volSampleDays": 20,
     "avgBasis5d": 8.01,
     "avgBasis20d": 5.93,
-    "nextMonth": "JAN-27",
-    "nextMonthOi": 100336,
-    "nextMonthOiChg": 27939,
-    "nextMonthOiRatio": 67.6,
-    "combinedOi": 148518,
-    "combinedOiChg": -3053,
-    "frontMonth": "DEC-26",
+    "nextMonth": null,
+    "nextMonthOi": null,
+    "nextMonthOiChg": null,
+    "nextMonthOiRatio": null,
+    "combinedOi": null,
+    "combinedOiChg": null,
+    "frontMonth": null,
     "hkexReportDate": "2026-12-28",
     "hkexReportStatus": "Final",
-    "hkexIsStale": false,
+    "hkexIsStale": true,
     "hkexOiProvisional": false,
     "hkexOiProvisionalReason": null,
-    "source": "HKEX官方日報(2026-12-28·Final，回補20日)"
+    "source": "etnet期指(日市) + etnet期指(夜市) + HKEX歷史基線(2026-12-28，當日未更新)"
   },
   "indicators": {
-    "ema20": 22443.1,
-    "macdHist": 88.2,
-    "rsi14": 46.37,
-    "atr14": 341.57
+    "ema20": 22448.22,
+    "macdHist": 88.38,
+    "rsi14": 48.76,
+    "atr14": 336.2
   },
   "breadth": {
-    "up": null,
-    "down": null,
-    "unchanged": null,
-    "noTrade": null,
-    "upRatioPct": null,
-    "updatedAt": null,
-    "source": "未能核實"
+    "up": 1054,
+    "down": 781,
+    "unchanged": 350,
+    "noTrade": 615,
+    "upRatioPct": 57.4,
+    "updatedAt": "29/12/2026 16:40",
+    "source": "etnet 行業升跌一覽 (31行業加總)"
   },
   "southbound": {
-    "date": "2026-12-28",
-    "shNetBil": 16.13,
-    "szNetBil": -20.16,
-    "totalNetBil": -4.03,
+    "date": "2026-12-29",
+    "shNetBil": 0.02,
+    "szNetBil": -24.22,
+    "totalNetBil": -24.2,
     "etfBreakdownAvailable": true,
     "etfNetBil": 0,
-    "nonEtfNetBil": -4.03,
-    "effectiveNetBil": -4.03,
+    "nonEtfNetBil": -24.2,
+    "effectiveNetBil": -24.2,
     "top10RowsParsed": 20,
     "etfItems": [],
     "currency": "億港元",
     "isStale": false,
     "staleNote": null,
-    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-28 億港元）"
+    "source": "HKEX 官方港股通日報（滬+深總額及十大活躍 ETF 分解，2026-12-29 億港元）"
   },
   "ohlcv": [
-    {
-      "date": "2026-11-02",
-      "open": 23301.74,
-      "high": 23543.3,
-      "low": 23271.26,
-      "close": 23393.32,
-      "volume": 3652700000
-    },
     {
       "date": "2026-11-03",
       "open": 23469.64,
@@ -408,6 +400,14 @@
       "high": 22684.93,
       "low": 22330.91,
       "close": 22383.55,
+      "volume": 2071400000
+    },
+    {
+      "date": "2026-12-29",
+      "open": 22552.16,
+      "high": 22645.82,
+      "low": 22478.29,
+      "close": 22496.09,
       "volume": 0
     }
   ],
@@ -617,25 +617,28 @@
   },
   "unverified": [
     {
-      "item": "當月恒指期貨日市收市價",
+      "item": "當日 HKEX 期指日報 (2026-12-29)",
       "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
+        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261229.htm)"
+      ],
+      "reason": "HKEX 日報尚未更新至 2026-12-29 (最新僅有 2026-12-28)，已保留歷史均量／基差基線並清空當日結算/OI/增減"
+    },
+    {
+      "item": "當月期指結算價",
+      "tried": [
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
+        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261229.htm)"
       ],
       "reason": "未能核實"
     },
     {
-      "item": "夜期收市價（當晚收市後口徑）",
+      "item": "當月期指未平倉量 (OI) 或單日增減",
       "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
+        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261229.htm)"
       ],
-      "reason": "etnet 夜期未能核實（V4.8.2 已嚴禁以 HKEX 日報 T+1 上晚收市價冒充當晚夜期）"
-    },
-    {
-      "item": "港股市寬（升跌家數）",
-      "tried": [
-        "etnet 行業升跌一覽 (https://www.etnet.com.hk/www/tc/stocks/industry_adu.php)"
-      ],
-      "reason": "未能核實"
+      "reason": "部分未能核實"
     }
   ]
 }
