@@ -8,9 +8,9 @@
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-31",
-  "collectedAt": "2026-12-31 23:14 HKT",
+  "collectedAt": "2027-01-01 18:18 HKT",
   "cbbcDataDate": "2026-12-31",
-  "cbbcUpdatedAt": "2026-12-31 22:05 HKT",
+  "cbbcUpdatedAt": "2026-12-31 23:04 HKT",
   "sameDayMergedFields": [],
   "completeness": {
     "verified": 70,
@@ -417,7 +417,7 @@
       "high": 22773.48,
       "low": 22564.56,
       "close": 22773.48,
-      "volume": 0
+      "volume": 2013600000
     }
   ],
   "cbbc": {
@@ -628,8 +628,7 @@
     {
       "item": "當月恒指期貨日市收市價",
       "tried": [
-        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)",
-        "HKEX 日報 (https://www.hkex.com.hk/eng/stat/dmstat/dayrpt/hsif261231.htm)"
+        "etnet 期指 (https://www.etnet.com.hk/www/tc/futures/index.php)"
       ],
       "reason": "未能核實"
     },
