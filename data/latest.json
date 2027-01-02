@@ -8,17 +8,17 @@
   },
   "mode": "github_auto",
   "tradeDate": "2026-12-31",
-  "collectedAt": "2027-01-01 23:11 HKT",
+  "collectedAt": "2027-01-02 17:46 HKT",
   "cbbcDataDate": "2026-12-31",
-  "cbbcUpdatedAt": "2026-12-31 23:04 HKT",
+  "cbbcUpdatedAt": "2027-01-02 05:04 HKT",
   "sameDayMergedFields": [],
   "completeness": {
-    "verified": 70,
+    "verified": 74,
     "total": 88,
     "breakdown": {
       "spot_ohlcv": 16,
       "indicators": 12,
-      "futures_oi": 22,
+      "futures_oi": 26,
       "cbbc": 14,
       "breadth": 0,
       "southbound": 6
