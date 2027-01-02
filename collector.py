@@ -287,9 +287,11 @@ def parse_hkex_hsif_report(text: str) -> Optional[Dict[str, Any]]:
     for m in row_pattern.finditer(text):
         contracts.append({
             "month": m.group(1),
-            "t1Close": parse_num(m.group(5)),
+            "prevAhtOpen": parse_num(m.group(2)), "prevAhtHigh": parse_num(m.group(3)),
+            "prevAhtLow": parse_num(m.group(4)), "t1Close": parse_num(m.group(5)),
             "t1Vol": int(parse_num(m.group(6)) or 0),
-            "dayVol": int(parse_num(m.group(10)) or 0),
+            "dayOpen": parse_num(m.group(7)), "dayHigh": parse_num(m.group(8)),
+            "dayLow": parse_num(m.group(9)), "dayVol": int(parse_num(m.group(10)) or 0),
             "settlement": parse_num(m.group(11)),
             "settleChg": parse_num(m.group(12)),
             "combinedVol": int(parse_num(m.group(15)) or 0),
@@ -317,6 +319,8 @@ def parse_hkex_hsif_report(text: str) -> Optional[Dict[str, Any]]:
         "frontMonth": front["month"],
         "settlement": front["settlement"],
         "t1Close": front["t1Close"] if front["t1Close"] and front["t1Close"] > 0 else None,
+        "prevAhtClose": front["t1Close"] if front["t1Close"] and front["t1Close"] > 0 else None,
+        "dayOpen": front["dayOpen"], "dayHigh": front["dayHigh"], "dayLow": front["dayLow"],
         "dayVolume": front["dayVol"],
         "combinedVolume": front["combinedVol"],
         "oi": front["oi"],
@@ -1230,7 +1234,7 @@ def calc_honest_completeness(trade_date: str, spot: Dict, ind: Dict, fut: Dict, 
     if fut.get("dayClose") is not None: breakdown["futures_oi"] += 4
     if fut.get("settlement") is not None: breakdown["futures_oi"] += 4
     if fut.get("nightClose") is not None: breakdown["futures_oi"] += 4
-    if fut.get("dayClose") is not None and spot.get("close") is not None: breakdown["futures_oi"] += 4
+    if (fut.get("dayClose") is not None or fut.get("settlement") is not None) and spot.get("close") is not None: breakdown["futures_oi"] += 4  # 結算價基差（標口徑）
     if fut.get("oi") is not None: breakdown["futures_oi"] += 4
     if fut.get("oiChg") is not None: breakdown["futures_oi"] += 4
     if fut.get("volume") is not None: breakdown["futures_oi"] += 3

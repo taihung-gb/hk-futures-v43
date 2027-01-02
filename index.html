@@ -3,7 +3,7 @@
 <head>
 <meta charset="UTF-8" />
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-<title>港股期貨審查員 V4.8.3 — 轉倉期識別＋兩月合計淨 OI＋自動回測終端</title>
+<title>港股期貨審查員 V4.9 — 轉倉期識別＋兩月合計淨 OI＋自動回測終端</title>
 <style>
   :root {
     --bg: #080d1a;
@@ -169,7 +169,7 @@
   <header>
     <div class="top-row">
       <div>
-        <h1>港股期貨審查員 V4.8.3 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
+        <h1>港股期貨審查員 V4.9 <span id="modeBadge" class="badge b-accent">載入中...</span></h1>
         <div class="subtitle">資金分解口徑為主分（不疊加 ×0.5）＋ 自動回測記分帳本（滿 20 個有效交易日解鎖三維模型裁決）。</div>
       </div>
       <div style="display:flex;flex-wrap:wrap;gap:8px;">
@@ -260,7 +260,7 @@ const BENCHMARK_20261217 = {
 };
 
 let currentData = structuredClone(BENCHMARK_20261217);
-let liveFuturesInput = 22019.00;
+let liveFuturesInput = null;
 let simulateMissingBasis = false;
 let manualEventOverride = "auto"; // "auto" | "normal" | "index_rebalance" | "macro_event" | "expiry"
 let manualEtfNetOverride = null;  // 用戶可於欠缺 Top 10 ETF 數據時手動補充 ETF 淨流（億）
@@ -378,7 +378,7 @@ function evaluateOiDirection(spot, fut) {
     return { confirmed: false, isRollover, scoreAdj: 0, label: "未能核實", detail: "缺少現貨收市或 OI 增減數據" };
   }
 
-  // V4.8.3 優先規則：下月 OI 佔比 >30% 屬轉倉高峰期，現月 OI 驟減與成交放大受轉倉扭曲，強制不計方向分 (+0)
+  // V4.9 優先規則：下月 OI 佔比 >30% 屬轉倉高峰期，現月 OI 驟減與成交放大受轉倉扭曲，強制不計方向分 (+0)
   if (isRollover) {
     const fChgTxt = `${fut.oiChg >= 0 ? "+" : ""}${Math.round(fut.oiChg).toLocaleString("en-US")}`;
     let combDetail = `下月 OI 佔比達 ${fut.nextMonthOiRatio}% (>30%)，現月 OI ${fChgTxt} 與成交倍增主要反映跨月轉倉，不作方向計分 (+0)`;
@@ -494,8 +494,10 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
     });
   }
 
-  const basis = (!forceMissingBasis && fut.dayClose != null && spot.close != null)
-    ? +(fut.dayClose - spot.close).toFixed(2) : null;
+  const basisRef = fut.dayClose ?? fut.settlement ?? null;
+  const basisKind = fut.dayClose != null ? "日市收市基差" : (fut.settlement != null ? "官方結算價基差（HKEX日報無日市收市欄）" : null);
+  const basis = (!forceMissingBasis && basisRef != null && spot.close != null)
+    ? +(basisRef - spot.close).toFixed(2) : null;
   const basisPct = (basis != null && spot.close) ? +(basis / spot.close * 100).toFixed(2) : null;
 
   const invalidationLine = +(21915 - 0.5 * atr).toFixed(2);
@@ -692,7 +694,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
   ];
 
   return {
-    basis, basisPct, invalidationLine, state, stateClass, stateReason,
+    basis, basisPct, basisKind, invalidationLine, state, stateClass, stateReason,
     processed, spotBulls, spotBears, allSpotActive,
     nearestBull, nearestBear, duelNearest, maxBull, maxBear, duelMax,
     liveRef, equivSpot, liveZones, benchmarkChecks, scores, atr,
@@ -705,7 +707,7 @@ function analyzeData(data, liveFut = null, forceMissingBasis = false) {
 function buildMarkdownReport(data, res) {
   const s = data.spot || {}, f = data.futures || {}, b = data.breadth || {}, sb = res.sb, ev = res.eventInfo;
   const lines = [
-    `# 港股期貨審查員 V4.8.3 盤後審計報告（${data.tradeDate}）`,
+    `# 港股期貨審查員 V4.9 盤後審計報告（${data.tradeDate}）`,
     `- 採集時間：${data.collectedAt}｜誠實完整度：${res.effectiveVerified}/${data.completeness?.total ?? 88}｜狀態：**${res.state}**`,
     `- 事件日標註：${ev.isEventDay ? `⚠️ **${ev.eventLabel}**（僅作標註，資金分採用非ETF 100%＋ETF 20% 分解口徑，絕不疊加 ×0.5）` : "普通交易日"}`,
     ``,
@@ -757,7 +759,16 @@ function buildMarkdownReport(data, res) {
       ? res.effectiveUnverified.map(u => `- ${u.item}（已試：${(u.tried || []).join("、")}；原因：${u.reason}）`)
       : ["- 無"]),
     ``,
-    `> **研究聲明**：所有街貨到達率（上限 90%）與磁吸調整均屬未經回測之啟發式模型，只供量化研究參考，不構成投資建議。`
+    `> **研究聲明**：所有街貨到達率（上限 90%）與磁吸調整均屬未經回測之啟發式模型，只供量化研究參考，不構成投資建議。`,
+    ``,
+    `## 7. 機器可讀摘要（供 Muse / Gemini 逐欄對數）`,
+    "```json",
+    JSON.stringify({ schema: "hk-futures-audit/v1", trade_date: data.tradeDate,
+      spot_close: data.spot?.close ?? null, settlement: data.futures?.settlement ?? null,
+      basis: res.basis, basis_kind: res.basisKind, completeness: data.completeness,
+      state: res.state, invalidation: res.invalidationLine,
+      unverified: res.effectiveUnverified.map(u => u.item) }, null, 2),
+    "```"
   ];
   return lines.join("\n");
 }
@@ -947,7 +958,7 @@ function renderAll() {
     const combOiRow = `<tr>
       <td>兩月合計 OI（${f.frontMonth || "現月"}＋${f.nextMonth || "下月"}）</td>
       <td class="num">${f.combinedOi != null ? `${fmtInt(f.combinedOi)}（${f.combinedOiChg != null ? (f.combinedOiChg >= 0 ? "+" : "") + fmtInt(f.combinedOiChg) : "未能核實"}）` : fmt(null)}</td>
-      <td>${f.nextMonthOi != null ? `下月(${f.nextMonth || "下月"}) OI：${fmtInt(f.nextMonthOi)}（單日 ${f.nextMonthOiChg != null ? (f.nextMonthOiChg >= 0 ? "+" : "") + fmtInt(f.nextMonthOiChg) : "未能核實"}）｜下月佔比 ${f.nextMonthOiRatio ?? "—"}%` : "待 V4.8.3 採集 HKEX Final 日報後自動顯示兩月合計淨 OI"}</td>
+      <td>${f.nextMonthOi != null ? `下月(${f.nextMonth || "下月"}) OI：${fmtInt(f.nextMonthOi)}（單日 ${f.nextMonthOiChg != null ? (f.nextMonthOiChg >= 0 ? "+" : "") + fmtInt(f.nextMonthOiChg) : "未能核實"}）｜下月佔比 ${f.nextMonthOiRatio ?? "—"}%` : "待 V4.9 採集 HKEX Final 日報後自動顯示兩月合計淨 OI"}</td>
     </tr>`;
 
     document.getElementById("t3").innerHTML = `
@@ -1020,7 +1031,7 @@ function renderAll() {
     document.getElementById("t5").innerHTML = `
       <div class="grid-2">
         <div class="card">
-          <h2>V4.8.3 陷阱檢查清單</h2>
+          <h2>V4.9 陷阱檢查清單</h2>
           <div class="table-wrap"><table>
             <thead><tr><th>檢查項目</th><th class="num">結果</th><th>說明</th></tr></thead>
             <tbody>${traps.map(([t, st, note, customLbl]) => {
@@ -1072,7 +1083,7 @@ function renderAll() {
         <div class="card">
           <h2>GitHub 每日快照歷史回放</h2>
           <div class="input-row">
-            <select id="histSelect">${historyDates.length ? historyDates.map(d => `<option value="${d}">${d}</option>`).join("") : '<option value="">暫無雲端歷史檔</option>'}</select>
+            <select id="histSelect">${historyDates.length ? historyDates.map(d => `<option value="${d}" ${d===currentData.tradeDate?"selected":""}>${d}</option>`).join("") : '<option value="">暫無雲端歷史檔</option>'}</select>
             <button class="btn" onclick="loadHistoryDate()">載入選定日期</button>
           </div>
           <hr style="border:0;border-top:1px solid var(--border);margin:14px 0;" />
@@ -1270,10 +1281,20 @@ function downloadCompactJson() {
   a.download = `V483_Compact_${currentData.tradeDate}.json`;
   a.click();
 }
-function loadBenchmarkData() { currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = 22019.00; simulateMissingBasis = false; manualEventOverride = "auto"; manualEtfNetOverride = null; renderAll(); }
-function fillPasteExample() { document.getElementById("pasteBox").value = "熊 22300-22399 480 +55\n熊 22200-22299 520 +110\n熊 22100-22199 610 +240\n牛 21600-21699 590 +130\n牛 21500-21599 720 +185"; }
+let benchmarkOn = false;
+function loadBenchmarkData() {
+  if (benchmarkOn) { benchmarkOn = false; tryLoadGitHubData(true); return; }
+  benchmarkOn = true;
+  currentData = structuredClone(BENCHMARK_20261217); liveFuturesInput = null; simulateMissingBasis = false; manualEventOverride = "auto"; manualEtfNetOverride = null; renderAll(); }
+function fillPasteExample() {
+  const spot = Math.round((currentData?.spot?.close || 22000) / 100) * 100;
+  document.getElementById("pasteBox").value =
+    `熊 ${spot+100}-${spot+199} 480 +55\n熊 ${spot+200}-${spot+299} 520 +110\n牛 ${spot-400}-${spot-301} 590 +130\n牛 ${spot-500}-${spot-401} 720 +185`;
+  showToast("範例按現貨 " + spot + " 生成，僅作格式測試");
+}
 function parsePastedCBBC() {
   const raw = document.getElementById("pasteBox").value || "";
+  if (!raw.trim()) { showToast("⚠️ 貼上內容為空，未有解析"); return; }
   const zones = [];
   raw.split(/\r?\n/).forEach(line => {
     const m = line.match(/(牛|熊|bull|bear)?\s*(\d{5})\s*[-–~]\s*(\d{5})[^\d+-]*(\d+(?:\.\d+)?)[^\d+-]*([+-]?\d+(?:\.\d+)?)?/i);
@@ -1614,9 +1635,13 @@ document.getElementById("tabBar").addEventListener("click", e => {
   document.querySelectorAll(".tab-panel").forEach(p => p.classList.remove("active"));
   btn.classList.add("active");
   document.getElementById(btn.dataset.tab).classList.add("active");
+  history.replaceState(null, "", "#tab=" + btn.dataset.tab + "&date=" + (currentData?.tradeDate || ""));
 });
 
-tryLoadGitHubData(false);
+tryLoadGitHubData(false).then(() => {
+  const m = location.hash.match(/tab=(t[1-8])/);
+  if (m) document.querySelector(`[data-tab="${m[1]}"]`)?.click();
+});
 </script>
 </body>
 </html>
