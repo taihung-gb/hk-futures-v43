@@ -30,7 +30,7 @@ jobs:
       - name: Run V4.5 Collector
         run: |
           mkdir -p data
-          python collector.py
+          python -m py_compile collector.py && python collector.py
 
       - name: Commit and push updated data
         run: |
